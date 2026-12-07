@@ -1,0 +1,162 @@
+CREATE TABLE IF NOT EXISTS instances (
+    id UUID PRIMARY KEY,
+    token_hash VARCHAR(64) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'CREATED',
+    phone VARCHAR(30),
+    webhook_url TEXT,
+    webhook_secret VARCHAR(128),
+    webhook_events JSONB,
+    buttons_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    limits JSONB NOT NULL DEFAULT '{"minDelay":3,"maxDelay":8,"perMinute":15,"perHour":200,"perDay":1000,"newChatsPerDay":50,"typingIndicator":true}',
+    last_error TEXT,
+    first_connected_at TIMESTAMPTZ,
+    connected_since TIMESTAMPTZ,
+    worker_id VARCHAR(64),
+    worker_lock_until TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS wa_sessions (
+    instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+    key_id VARCHAR(255) NOT NULL,
+    encrypted_data TEXT NOT NULL,
+    iv VARCHAR(32) NOT NULL,
+    auth_tag VARCHAR(32) NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (instance_id, key_id)
+);
+
+CREATE TABLE IF NOT EXISTS message_queue (
+    id UUID PRIMARY KEY,
+    instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+    phone VARCHAR(50) NOT NULL,
+    type VARCHAR(30) NOT NULL,
+    payload JSONB NOT NULL,
+    client_ref VARCHAR(100),
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    attempts INT NOT NULL DEFAULT 0,
+    error_message TEXT,
+    scheduled_for TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    processed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_queue_instance_pending
+    ON message_queue (instance_id, scheduled_for, created_at)
+    WHERE status = 'PENDING';
+
+CREATE TABLE IF NOT EXISTS messages (
+    id UUID PRIMARY KEY,
+    instance_id UUID NOT NULL,
+    wa_message_id VARCHAR(128),
+    queue_id UUID REFERENCES message_queue(id) ON DELETE SET NULL,
+    phone VARCHAR(50) NOT NULL,
+    chat_id VARCHAR(80) NOT NULL,
+    direction VARCHAR(10) NOT NULL,
+    type VARCHAR(30) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    error_message TEXT,
+    media_id UUID,
+    media_path TEXT,
+    media_storage VARCHAR(20) NOT NULL DEFAULT 'local',
+    media_mime VARCHAR(120),
+    media_filename VARCHAR(255),
+    client_ref VARCHAR(100),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_storage VARCHAR(20) NOT NULL DEFAULT 'local';
+
+CREATE INDEX IF NOT EXISTS idx_messages_wa_id
+    ON messages (instance_id, wa_message_id);
+
+CREATE INDEX IF NOT EXISTS idx_messages_phone
+    ON messages (instance_id, phone, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_messages_retention
+    ON messages (created_at);
+
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+    id UUID PRIMARY KEY,
+    instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+    conversation_key VARCHAR(80) NOT NULL,
+    event VARCHAR(40) NOT NULL,
+    url TEXT NOT NULL,
+    payload JSONB NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    attempts INT NOT NULL DEFAULT 0,
+    last_status_code INT,
+    last_error TEXT,
+    next_retry_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    delivered_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_webhook_pending
+    ON webhook_deliveries (next_retry_at, created_at)
+    WHERE status = 'PENDING';
+
+CREATE INDEX IF NOT EXISTS idx_webhook_conv_order
+    ON webhook_deliveries (instance_id, conversation_key, created_at)
+    WHERE status IN ('PENDING', 'PROCESSING');
+
+-- Fase 2: Botões com Plano B e Descadastro
+CREATE TABLE IF NOT EXISTS fallback_menus (
+    id UUID PRIMARY KEY,
+    instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+    phone VARCHAR(50) NOT NULL,
+    options_map JSONB NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_fallback_menus_lookup
+    ON fallback_menus (instance_id, phone, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS opt_outs (
+    instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+    phone VARCHAR(50) NOT NULL,
+    opted_out_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (instance_id, phone)
+);
+
+-- Fase 3: Robô de teste real diário (§12)
+CREATE TABLE IF NOT EXISTS daily_test_runs (
+    id UUID PRIMARY KEY,
+    run_date DATE NOT NULL,
+    instance_id UUID NOT NULL,
+    target_phone VARCHAR(50) NOT NULL,
+    uc03_ok BOOLEAN NOT NULL,
+    uc11_ok BOOLEAN NOT NULL,
+    uc12_ok BOOLEAN NOT NULL,
+    uc14_ok BOOLEAN NOT NULL,
+    uc15_ok BOOLEAN NOT NULL,
+    buttons_failed BOOLEAN NOT NULL,
+    alert_sent BOOLEAN NOT NULL DEFAULT FALSE,
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_daily_test_runs_date
+    ON daily_test_runs (run_date DESC, created_at DESC);
+
+-- Fase 4: Coordenação RPC leve entre workers via Postgres
+CREATE TABLE IF NOT EXISTS worker_commands (
+    id UUID PRIMARY KEY,
+    target_worker_id VARCHAR(64) NOT NULL,
+    instance_id UUID NOT NULL,
+    command VARCHAR(40) NOT NULL,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING', -- PENDING, DONE, ERROR
+    result JSONB,
+    error_message TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_worker_commands_pending
+    ON worker_commands (target_worker_id, created_at ASC)
+    WHERE status = 'PENDING';

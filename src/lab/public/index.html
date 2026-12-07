@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WhatsApp Gateway — Lab</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --info: #3b82f6;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 1.3rem; }
+    .auth-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, select, textarea, button {
+      background: #0b1220; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 8px 10px; font-size: 0.9rem;
+    }
+    button { background: var(--info); border: none; cursor: pointer; font-weight: 600; }
+    button.secondary { background: var(--card); border: 1px solid var(--border); }
+    button.danger { background: var(--danger); }
+    button.success { background: var(--accent); color: #052e16; }
+    button.warn { background: var(--warn); color: #1c1917; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .tab-btn { background: var(--card); color: var(--muted); border: 1px solid var(--border); }
+    .tab-btn.active { background: var(--info); color: #fff; border-color: var(--info); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
+    .badge.ok { background: #064e3b; color: #6ee7b7; }
+    .badge.bad { background: #7f1d1d; color: #fca5a5; }
+    .badge.warn { background: #78350f; color: #fcd34d; }
+    .badge.neutral { background: #334155; color: #cbd5e1; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    pre { background: #090e1a; padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 0.8rem; margin: 6px 0 0; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+    .row > * { flex: 1; min-width: 180px; }
+    #qrModal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none; align-items: center; justify-content: center; z-index: 50; }
+    #qrModal.open { display: flex; }
+    .modal-box { background: var(--card); padding: 20px; border-radius: 12px; text-align: center; max-width: 360px; width: 90%; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>WhatsApp Gateway — Lab</h1>
+      <small style="color:var(--muted)">Receptor Webhook: <code id="receiverUrl"></code></small>
+    </div>
+    <div class="auth-bar">
+      <input id="adminToken" type="password" placeholder="Admin-Token" />
+      <input id="clientToken" type="password" placeholder="Client-Token (para Enviar)" />
+      <button onclick="saveTokens()">Conectar</button>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('events', this)">Eventos ao vivo</button>
+    <button class="tab-btn" onclick="switchTab('instances', this)">Instâncias</button>
+    <button class="tab-btn" onclick="switchTab('send', this)">Enviar</button>
+    <button class="tab-btn" onclick="switchTab('ucs', this)">Casos de uso</button>
+    <button class="tab-btn" onclick="switchTab('health', this)">Saúde</button>
+  </div>
+
+  <!-- ABA 1: EVENTOS AO VIVO -->
+  <section id="tab-events" class="panel active">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong>Eventos recebidos em tempo real</strong>
+        <button class="secondary" onclick="clearEvents()">Limpar lista</button>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Hora</th><th>Evento</th><th>Assinatura HMAC</th><th>Resumo / JSON</th></tr>
+        </thead>
+        <tbody id="eventsBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ABA 2: INSTÂNCIAS -->
+  <section id="tab-instances" class="panel">
+    <div class="card">
+      <strong>Nova Instância</strong>
+      <div class="row" style="margin-top:10px;">
+        <input id="newInstName" placeholder="Nome (ex: Teste A)" />
+        <input id="newInstWebhook" placeholder="Webhook URL (vazio = receptor do /lab)" />
+        <button class="success" onclick="createInstance()">Criar Instância</button>
+      </div>
+      <div id="createdNotice" style="display:none;margin-top:8px;"></div>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong>Instâncias</strong>
+        <button class="secondary" onclick="loadInstances()">Atualizar</button>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Nome / ID</th><th>Estado</th><th>Telefone</th><th>Fila / Hoje</th><th>Botões</th><th>Ações</th></tr>
+        </thead>
+        <tbody id="instancesBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ABA 3: ENVIAR -->
+  <section id="tab-send" class="panel">
+    <div class="card">
+      <strong>Enviar Mensagem de Teste (Fases 1 e 2)</strong>
+      <div class="row" style="margin-top:10px;">
+        <select id="sendInstanceId"></select>
+        <input id="sendInstanceToken" placeholder="Token da instância (salvo auto se criada aqui)" />
+      </div>
+      <div class="row">
+        <input id="sendPhone" placeholder="Telefone destino (ex: 5511999999999)" />
+        <select id="sendType" onchange="toggleSendFields()">
+          <option value="text">Texto (send-text)</option>
+          <option value="image">Imagem (send-image)</option>
+          <option value="document">Documento (send-document)</option>
+          <option value="audio">Áudio PTT/MP3 (send-audio)</option>
+          <option value="video">Vídeo (send-video)</option>
+          <option value="location">Localização (send-location)</option>
+          <option value="contact">Contato (send-contact)</option>
+          <option value="reaction">Reação (send-reaction)</option>
+          <option value="button_list">Botões de resposta (send-button-list)</option>
+          <option value="button_actions">Botões de ação (send-button-actions)</option>
+          <option value="option_list">Lista de opções (send-option-list)</option>
+        </select>
+        <select id="sendFallback">
+          <option value="auto">Plano B: auto</option>
+          <option value="always">Plano B: always (sempre)</option>
+          <option value="never">Plano B: never (nunca)</option>
+        </select>
+      </div>
+      <div class="row">
+        <textarea id="sendMessage" rows="3" placeholder="Texto da mensagem / legenda"></textarea>
+      </div>
+      <div class="row" id="mediaUrlRow" style="display:none;">
+        <input id="sendMediaUrl" placeholder="URL pública ou base64 da mídia" />
+        <input id="sendFileName" placeholder="Nome do arquivo (ex: teste.pdf)" style="display:none;" />
+        <label id="pttWrap" style="display:none;align-items:center;gap:6px;flex:0 0 180px;">
+          <input id="sendPtt" type="checkbox" checked style="width:auto;" /> Áudio gravado (PTT)
+        </label>
+      </div>
+      <div class="row" id="extraJsonRow" style="display:none;">
+        <textarea id="sendExtraJson" rows="4" placeholder="JSON específico (botões / lista / localização / contato / reação)"></textarea>
+      </div>
+      <button class="success" onclick="sendTestMessage()">Enfileirar Envio</button>
+      <pre id="sendOutput" style="display:none;"></pre>
+    </div>
+  </section>
+
+  <!-- ABA 4: CASOS DE USO -->
+  <section id="tab-ucs" class="panel">
+    <div class="card">
+      <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong>Checklist de Casos de Uso (UC-01 a UC-23)</strong>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="ucTargetPhone" placeholder="Número B de teste (55119...)" style="width:200px;" />
+          <button class="secondary" onclick="downloadReport('md')">Baixar Relatório (.md)</button>
+          <button class="secondary" onclick="downloadReport('json')">Baixar JSON</button>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr><th>UC</th><th>Fase</th><th>Descrição</th><th>Resultado</th><th>Celular / Versão WA</th><th>Observação</th><th>Ação</th></tr>
+        </thead>
+        <tbody id="ucsBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ABA 5: SAÚDE -->
+  <section id="tab-health" class="panel">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong>Saúde e Métricas por Instância</strong>
+        <div style="display:flex;gap:8px;">
+          <button class="warn" onclick="runDailyRobot()">Executar Robô Diário</button>
+          <button class="secondary" onclick="loadHealth()">Atualizar</button>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Instância</th><th>Status</th><th>Enviadas</th><th>Entregues</th><th>Lidas</th><th>Falhas</th><th>Fila</th><th>Erro (últ. 50)</th></tr>
+        </thead>
+        <tbody id="healthBody"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <strong>Histórico do Robô Diário (UC-03, UC-11, UC-12, UC-14, UC-15)</strong>
+      <table>
+        <thead>
+          <tr><th>Data</th><th>UC-03</th><th>UC-11</th><th>UC-12</th><th>UC-14</th><th>UC-15</th><th>Botões Falharam?</th><th>Alerta?</th></tr>
+        </thead>
+        <tbody id="robotBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- MODAL QR -->
+  <div id="qrModal" onclick="if(event.target===this) closeQrModal()">
+    <div class="modal-box">
+      <h3 style="margin-top:0">Ler QR Code</h3>
+      <img id="qrImg" style="width:260px;height:260px;background:#fff;padding:8px;border-radius:8px;" />
+      <p id="qrStatusText" style="color:var(--muted);font-size:0.85rem;"></p>
+      <button class="secondary" onclick="closeQrModal()">Fechar</button>
+    </div>
+  </div>
+
+  <script>
+    const receiverUrl = `${location.origin}/lab/webhook-receiver`;
+    document.getElementById('receiverUrl').textContent = receiverUrl;
+
+    const adminInput = document.getElementById('adminToken');
+    const clientInput = document.getElementById('clientToken');
+    adminInput.value = sessionStorage.getItem('lab_admin_token') || '';
+    clientInput.value = sessionStorage.getItem('lab_client_token') || '';
+
+    const instanceTokens = JSON.parse(sessionStorage.getItem('lab_instance_tokens') || '{}');
+    const ucState = JSON.parse(localStorage.getItem('lab_uc_checklist') || '{}');
+    let streamAbort = null;
+
+    const UCS = [
+      { id: 'UC-01', phase: 1, title: 'Criar instância e conectar por QR', auto: false },
+      { id: 'UC-02', phase: 1, title: 'Conectar por código de pareamento', auto: false },
+      { id: 'UC-03', phase: 1, title: 'Enviar texto e acompanhar até lida', auto: true },
+      { id: 'UC-04', phase: 1, title: 'Receber mensagem (texto, foto, áudio, PDF)', auto: false },
+      { id: 'UC-05', phase: 1, title: 'Enviar imagem e documento', auto: true },
+      { id: 'UC-06', phase: 1, title: 'Fila e limites (20 msgs, ordem e 3-8s)', auto: true },
+      { id: 'UC-07', phase: 1, title: 'Teto por minuto (perMinute=5, 12 msgs)', auto: true },
+      { id: 'UC-08', phase: 1, title: 'Reinício do servidor (voltam sem QR)', auto: false },
+      { id: 'UC-09', phase: 1, title: 'Celular desconecta o aparelho (LOGGED_OUT)', auto: false },
+      { id: 'UC-10', phase: 1, title: 'Três instâncias ao mesmo tempo', auto: false },
+      { id: 'UC-11', phase: 2, title: 'Botões de resposta (pesquisa resolvido?)', auto: true },
+      { id: 'UC-12', phase: 2, title: 'Plano B por resposta numerada', auto: true },
+      { id: 'UC-13', phase: 2, title: 'Desligar botões (buttonsEnabled=false)', auto: true },
+      { id: 'UC-14', phase: 2, title: 'Botões de ação (URL, COPY, CALL)', auto: true },
+      { id: 'UC-15', phase: 2, title: 'Lista de opções (menu de atendimento)', auto: true },
+      { id: 'UC-16', phase: 2, title: 'Descadastro (SAIR / PARAR / STOP)', auto: false },
+      { id: 'UC-17', phase: 2, title: 'Áudio gravado PTT, vídeo e reação', auto: true },
+      { id: 'UC-18', phase: 0, title: 'Token errado retorna 401 genérico', auto: true },
+      { id: 'UC-19', phase: 0, title: 'Webhook fora do ar e retentativa em ordem', auto: false },
+      { id: 'UC-20', phase: 0, title: 'Assinatura HMAC do webhook confere', auto: false },
+      { id: 'UC-21', phase: 0, title: 'Parada de segurança (números inexistentes)', auto: true },
+      { id: 'UC-22', phase: 3, title: 'Atendimento completo no AltDesk', auto: false },
+      { id: 'UC-23', phase: 3, title: 'Migração de cliente do GTI', auto: false },
+    ];
+
+    function saveTokens() {
+      sessionStorage.setItem('lab_admin_token', adminInput.value.trim());
+      sessionStorage.setItem('lab_client_token', clientInput.value.trim());
+      connectEventStream();
+      loadInstances();
+      loadHealth();
+    }
+
+    function adminHeaders() {
+      return { 'Admin-Token': adminInput.value.trim(), 'Content-Type': 'application/json' };
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`tab-${id}`).classList.add('active');
+      btn.classList.add('active');
+      if (id === 'instances' || id === 'send') loadInstances();
+      if (id === 'health') loadHealth();
+      if (id === 'ucs') renderUcs();
+    }
+
+    async function connectEventStream() {
+      if (streamAbort) streamAbort.abort();
+      const token = adminInput.value.trim();
+      if (!token) return;
+      streamAbort = new AbortController();
+      try {
+        const res = await fetch('/lab/events', {
+          headers: { 'Admin-Token': token },
+          signal: streamAbort.signal,
+        });
+        if (!res.ok || !res.body) return;
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split('\n\n');
+          buffer = parts.pop() || '';
+          for (const part of parts) {
+            const line = part.split('\n').find(l => l.startsWith('data: '));
+            if (!line) continue;
+            const msg = JSON.parse(line.slice(6));
+            if (msg.type === 'history') {
+              document.getElementById('eventsBody').innerHTML = '';
+              msg.events.slice().reverse().forEach(renderEventRow);
+            } else if (msg.type === 'event') {
+              renderEventRow(msg.event);
+            }
+          }
+        }
+      } catch (e) {
+        if (e?.name === 'AbortError') return;
+      }
+      if (adminInput.value.trim()) {
+        setTimeout(() => connectEventStream(), 3000);
+      }
+    }
+
+    function renderEventRow(evt) {
+      const tbody = document.getElementById('eventsBody');
+      const tr = document.createElement('tr');
+      const sigBadge = evt.signatureValid === true
+        ? '<span class="badge ok">Válida</span>'
+        : evt.signatureValid === false
+          ? '<span class="badge bad">Inválida</span>'
+          : '<span class="badge neutral">Sem segredo</span>';
+      const summary = JSON.stringify(evt.payload).slice(0, 120);
+      tr.innerHTML = `
+        <td>${new Date(evt.receivedAt).toLocaleTimeString()}</td>
+        <td><span class="badge neutral">${evt.event}</span></td>
+        <td>${sigBadge}</td>
+        <td>
+          <details>
+            <summary style="cursor:pointer">${summary}</summary>
+            <pre>${JSON.stringify(evt, null, 2)}</pre>
+          </details>
+        </td>`;
+      tbody.prepend(tr);
+    }
+
+    function clearEvents() {
+      document.getElementById('eventsBody').innerHTML = '';
+    }
+
+    async function loadInstances() {
+      if (!adminInput.value.trim()) return;
+      const res = await fetch('/admin/instances', { headers: adminHeaders() });
+      if (!res.ok) return;
+      const data = await res.json();
+      const tbody = document.getElementById('instancesBody');
+      const select = document.getElementById('sendInstanceId');
+      const previousSelected = select.value;
+      tbody.innerHTML = '';
+      select.innerHTML = '';
+
+      let firstConnectedId = null;
+      for (const inst of data.instances) {
+        if (!firstConnectedId && inst.status === 'CONNECTED') firstConnectedId = inst.id;
+        const badgeCls = inst.status === 'CONNECTED' ? 'ok'
+          : (inst.status === 'BANNED' || inst.status === 'LOGGED_OUT') ? 'bad' : 'warn';
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${inst.name}</strong><br><small style="color:var(--muted)">${inst.id}</small></td>
+          <td><span class="badge ${badgeCls}">${inst.status}</span>${inst.lastError ? `<br><small style="color:#fca5a5">${inst.lastError}</small>` : ''}</td>
+          <td>${inst.phone || '-'}</td>
+          <td>Fila: ${inst.queue} | Hoje: ${inst.sentToday}/${inst.limits?.perDay ?? 1000}</td>
+          <td>
+            <button class="secondary" onclick="toggleButtons('${inst.id}', ${!inst.buttonsEnabled})">
+              ${inst.buttonsEnabled ? 'ON (Desligar)' : 'OFF (Ligar)'}
+            </button>
+          </td>
+          <td style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button onclick="showQr('${inst.id}')">QR</button>
+            <button class="secondary" onclick="requestPairing('${inst.id}')">Código</button>
+            <button class="warn" onclick="pauseOrResume('${inst.id}', '${inst.status}')">${inst.status === 'PAUSED' ? 'Retomar' : 'Pausar'}</button>
+            <button class="secondary" onclick="labAction('${inst.id}','restart')">Reiniciar</button>
+            <button class="danger" onclick="labAction('${inst.id}','disconnect')">Desconectar</button>
+          </td>`;
+        tbody.appendChild(tr);
+
+        const opt = document.createElement('option');
+        opt.value = inst.id;
+        opt.textContent = `${inst.name} (${inst.status})`;
+        select.appendChild(opt);
+      }
+
+      if (previousSelected && data.instances.some(i => i.id === previousSelected)) {
+        select.value = previousSelected;
+      } else if (firstConnectedId) {
+        select.value = firstConnectedId;
+      }
+
+      if (select.value && instanceTokens[select.value]) {
+        document.getElementById('sendInstanceToken').value = instanceTokens[select.value];
+      }
+      select.onchange = () => {
+        document.getElementById('sendInstanceToken').value = instanceTokens[select.value] || '';
+      };
+    }
+
+    async function createInstance() {
+      const name = document.getElementById('newInstName').value.trim() || 'Teste Lab';
+      const webhookUrl = document.getElementById('newInstWebhook').value.trim() || receiverUrl;
+      const res = await fetch('/admin/instances', {
+        method: 'POST',
+        headers: adminHeaders(),
+        body: JSON.stringify({ name, webhookUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert('Erro: ' + JSON.stringify(data));
+      instanceTokens[data.id] = data.token;
+      sessionStorage.setItem('lab_instance_tokens', JSON.stringify(instanceTokens));
+      const box = document.getElementById('createdNotice');
+      box.style.display = 'block';
+      box.innerHTML = `<span class="badge ok">Criada!</span> ID: <code>${data.id}</code> | Token: <code>${data.token}</code>`;
+      loadInstances();
+    }
+
+    let qrPollTimer = null;
+
+    async function showQr(id) {
+      closeQrModal();
+      document.getElementById('qrModal').classList.add('open');
+      document.getElementById('qrStatusText').textContent = 'Gerando QR Code...';
+      document.getElementById('qrImg').src = '';
+
+      const poll = async () => {
+        const res = await fetch(`/lab/instances/${id}/qr`, { headers: adminHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.image) document.getElementById('qrImg').src = data.image;
+        document.getElementById('qrStatusText').textContent = `Estado: ${data.status}`;
+        if (data.status === 'CONNECTED') {
+          closeQrModal();
+          loadInstances();
+        }
+      };
+
+      await poll();
+      qrPollTimer = setInterval(() => {
+        void poll();
+      }, 2500);
+    }
+
+    async function requestPairing(id) {
+      const phone = prompt('Digite o número da instância (DDI+DDD+Número, ex: 5511999999999):');
+      if (!phone) return;
+      const res = await fetch(`/lab/instances/${id}/pairing-code`, {
+        method: 'POST',
+        headers: adminHeaders(),
+        body: JSON.stringify({ phone }),
+      });
+      const data = await res.json();
+      alert(data.code ? `Código de pareamento: ${data.code}` : `Erro: ${JSON.stringify(data)}`);
+      loadInstances();
+    }
+
+    async function toggleButtons(id, enabled) {
+      await fetch(`/admin/instances/${id}`, {
+        method: 'PATCH',
+        headers: adminHeaders(),
+        body: JSON.stringify({ buttonsEnabled: enabled }),
+      });
+      loadInstances();
+    }
+
+    async function pauseOrResume(id, status) {
+      const action = status === 'PAUSED' ? 'resume' : 'pause';
+      await fetch(`/admin/instances/${id}/${action}`, { method: 'POST', headers: adminHeaders(), body: '{}' });
+      loadInstances();
+    }
+
+    function closeQrModal() {
+      if (qrPollTimer) {
+        clearInterval(qrPollTimer);
+        qrPollTimer = null;
+      }
+      document.getElementById('qrModal').classList.remove('open');
+    }
+
+    async function labAction(id, action) {
+      await fetch(`/lab/instances/${id}/${action}`, { method: 'POST', headers: adminHeaders() });
+      loadInstances();
+    }
+
+    const PRESET_JSON = {
+      location: { lat: -23.55052, lng: -46.633308, title: 'AltDesk', address: 'São Paulo - SP' },
+      contact: { name: 'Suporte AltDesk', contactPhone: '5511973798041' },
+      reaction: { messageId: 'COLE_WA_MESSAGE_ID', reaction: '👍' },
+      button_list: {
+        footer: 'AltDesk',
+        buttonList: { buttons: [{ id: 'sim', label: 'Sim, resolvido' }, { id: 'nao', label: 'Não, reabrir' }] },
+      },
+      button_actions: {
+        buttonActions: [
+          { type: 'URL', label: 'Abrir boleto', url: 'https://altdesk.com.br' },
+          { type: 'COPY', label: 'Copiar código', code: '34191.79001 01043.510047' },
+          { type: 'CALL', label: 'Falar conosco', phone: '5511973798041' },
+        ],
+      },
+      option_list: {
+        buttonLabel: 'Ver opções',
+        optionList: {
+          title: 'Assuntos',
+          sections: [
+            {
+              title: 'Suporte',
+              rows: [
+                { id: 'impressora', title: 'Impressora', description: 'Não imprime' },
+                { id: 'rede', title: 'Internet / rede' },
+              ],
+            },
+          ],
+        },
+      },
+    };
+
+    function toggleSendFields() {
+      const t = document.getElementById('sendType').value;
+      const isMedia = ['image', 'document', 'audio', 'video'].includes(t);
+      const isExtra = ['location', 'contact', 'reaction', 'button_list', 'button_actions', 'option_list'].includes(t);
+      document.getElementById('mediaUrlRow').style.display = isMedia ? 'flex' : 'none';
+      document.getElementById('sendFileName').style.display = t === 'document' ? 'block' : 'none';
+      document.getElementById('pttWrap').style.display = t === 'audio' ? 'flex' : 'none';
+      document.getElementById('extraJsonRow').style.display = isExtra ? 'flex' : 'none';
+      if (isExtra && PRESET_JSON[t]) {
+        document.getElementById('sendExtraJson').value = JSON.stringify(PRESET_JSON[t], null, 2);
+      }
+    }
+
+    async function sendTestMessage() {
+      const id = document.getElementById('sendInstanceId').value;
+      const token = document.getElementById('sendInstanceToken').value.trim();
+      const phone = document.getElementById('sendPhone').value.trim();
+      const type = document.getElementById('sendType').value;
+      const message = document.getElementById('sendMessage').value;
+      const mediaUrl = document.getElementById('sendMediaUrl').value.trim();
+      const fileName = document.getElementById('sendFileName').value.trim() || 'documento.pdf';
+      const fallback = document.getElementById('sendFallback').value;
+
+      const endpointMap = {
+        text: 'send-text',
+        image: 'send-image',
+        document: 'send-document',
+        audio: 'send-audio',
+        video: 'send-video',
+        location: 'send-location',
+        contact: 'send-contact',
+        reaction: 'send-reaction',
+        button_list: 'send-button-list',
+        button_actions: 'send-button-actions',
+        option_list: 'send-option-list',
+      };
+
+      let payload = { phone, message };
+      if (type === 'image') payload = { phone, image: mediaUrl, caption: message || undefined };
+      else if (type === 'document') payload = { phone, document: mediaUrl, fileName, caption: message || undefined };
+      else if (type === 'audio') payload = { phone, audio: mediaUrl, ptt: document.getElementById('sendPtt').checked };
+      else if (type === 'video') payload = { phone, video: mediaUrl, caption: message || undefined };
+      else if (PRESET_JSON[type]) {
+        const extra = JSON.parse(document.getElementById('sendExtraJson').value || '{}');
+        payload = { phone, message, ...extra, ...(type.startsWith('button') || type === 'option_list' ? { fallback } : {}) };
+      }
+
+      const res = await fetch(`/instances/${id}/token/${token}/${endpointMap[type]}`, {
+        method: 'POST',
+        headers: {
+          'Client-Token': clientInput.value.trim(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+      const out = document.getElementById('sendOutput');
+      out.style.display = 'block';
+      out.textContent = JSON.stringify(await res.json(), null, 2);
+    }
+
+    function renderUcs() {
+      const tbody = document.getElementById('ucsBody');
+      tbody.innerHTML = '';
+      for (const uc of UCS) {
+        const saved = ucState[uc.id] || { result: '', device: '', notes: '' };
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${uc.id}</strong></td>
+          <td>${uc.phase === 0 ? 'Seg.' : 'F' + uc.phase}</td>
+          <td>${uc.title}</td>
+          <td>
+            <select onchange="saveUc('${uc.id}','result',this.value)">
+              <option value="" ${saved.result === '' ? 'selected' : ''}>-</option>
+              <option value="PASS" ${saved.result === 'PASS' ? 'selected' : ''}>✅ Passou</option>
+              <option value="FAIL" ${saved.result === 'FAIL' ? 'selected' : ''}>❌ Falhou</option>
+            </select>
+          </td>
+          <td><input value="${saved.device || ''}" placeholder="Android / iOS / Web" onchange="saveUc('${uc.id}','device',this.value)" /></td>
+          <td><input value="${saved.notes || ''}" placeholder="Observação" onchange="saveUc('${uc.id}','notes',this.value)" /></td>
+          <td>${uc.auto ? `<button class="secondary" onclick="runAutoUc('${uc.id}')">Rodar</button>` : '-'}</td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function saveUc(id, field, val) {
+      ucState[id] = { ...(ucState[id] || {}), [field]: val };
+      localStorage.setItem('lab_uc_checklist', JSON.stringify(ucState));
+    }
+
+    async function runAutoUc(ucId) {
+      const id = document.getElementById('sendInstanceId').value;
+      const token = document.getElementById('sendInstanceToken').value.trim();
+      const phone = document.getElementById('ucTargetPhone').value.trim();
+      const ct = clientInput.value.trim();
+
+      if (ucId === 'UC-18') {
+        const res = await fetch(`/instances/${id || '11111111-1111-1111-1111-111111111111'}/token/errado/status`, {
+          headers: { 'Client-Token': ct },
+        });
+        saveUc(ucId, 'result', res.status === 401 ? 'PASS' : 'FAIL');
+        saveUc(ucId, 'notes', `HTTP ${res.status}`);
+        renderUcs();
+        return;
+      }
+
+      if (!id || !token || !phone) {
+        return alert('Selecione a instância na aba Enviar, informe o token dela e preencha o Número B acima.');
+      }
+
+      const call = (ep, body) =>
+        fetch(`/instances/${id}/token/${token}/${ep}`, {
+          method: 'POST',
+          headers: { 'Client-Token': ct, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+
+      if (ucId === 'UC-03') {
+        const r = await call('send-text', { phone, message: `Teste UC-03 ${new Date().toLocaleTimeString()}`, clientRef: 'uc03' });
+        saveUc(ucId, 'result', r.status === 202 ? 'PASS' : 'FAIL');
+      } else if (ucId === 'UC-06') {
+        let ok = true;
+        for (let i = 1; i <= 20; i++) {
+          const r = await call('send-text', { phone, message: `Fila ${i}` });
+          if (r.status !== 202) ok = false;
+        }
+        saveUc(ucId, 'result', ok ? 'PASS' : 'FAIL');
+        saveUc(ucId, 'notes', '20 mensagens enfileiradas; confira intervalo 3-8s no celular B');
+      } else if (ucId === 'UC-07') {
+        await fetch(`/admin/instances/${id}`, { method: 'PATCH', headers: adminHeaders(), body: JSON.stringify({ limits: { perMinute: 5 } }) });
+        for (let i = 1; i <= 12; i++) await call('send-text', { phone, message: `UC-07 ${i}` });
+        saveUc(ucId, 'notes', 'perMinute=5 aplicado e 12 msgs enfileiradas; confira queue.throttled em Eventos');
+      } else if (ucId === 'UC-11' || ucId === 'UC-12') {
+        const r = await call('send-button-list', {
+          phone,
+          message: 'Seu chamado #123 foi resolvido. Ficou tudo certo?',
+          footer: 'AltDesk',
+          buttonList: { buttons: [{ id: 'sim', label: 'Sim, resolvido' }, { id: 'nao', label: 'Não, reabrir' }] },
+          fallback: ucId === 'UC-12' ? 'always' : 'auto',
+        });
+        saveUc(ucId, 'notes', `Enfileirado (${r.status}); responda no Número B e confira button.reply`);
+      } else if (ucId === 'UC-13') {
+        await toggleButtons(id, false);
+        await call('send-button-list', {
+          phone,
+          message: 'Teste UC-13 com buttonsEnabled=false',
+          buttonList: { buttons: [{ id: 'sim', label: 'Sim' }, { id: 'nao', label: 'Não' }] },
+          fallback: 'auto',
+        });
+        saveUc(ucId, 'notes', 'buttonsEnabled=false; deve chegar Plano B');
+      } else if (ucId === 'UC-14') {
+        await call('send-button-actions', { phone, message: 'Seu boleto está pronto.', ...PRESET_JSON.button_actions, fallback: 'auto' });
+      } else if (ucId === 'UC-15') {
+        await call('send-option-list', { phone, message: 'Escolha o assunto:', ...PRESET_JSON.option_list, fallback: 'auto' });
+      } else if (ucId === 'UC-21') {
+        for (let i = 1; i <= 20; i++) {
+          await call('send-text', { phone: `55119000000${String(i).padStart(2, '0')}`, message: 'Teste UC-21' });
+        }
+        saveUc(ucId, 'notes', '20 msgs para números inexistentes enfileiradas; acompanhe PAUSED em Saúde');
+      } else {
+        alert('Use a aba Enviar para este UC com sua mídia/URL específica.');
+      }
+      renderUcs();
+    }
+
+    function downloadReport(format) {
+      let content = '';
+      if (format === 'json') {
+        content = JSON.stringify(UCS.map(u => ({ ...u, ...(ucState[u.id] || {}) })), null, 2);
+      } else {
+        content = '| UC | Fase | Resultado | Celular / versão do WhatsApp | Observação |\n|---|---|---|---|---|\n';
+        for (const u of UCS) {
+          const s = ucState[u.id] || {};
+          content += `| ${u.id} | ${u.phase} | ${s.result || ''} | ${s.device || ''} | ${s.notes || ''} |\n`;
+        }
+      }
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `relatorio-gateway.${format}`;
+      a.click();
+    }
+
+    async function loadHealth() {
+      if (!adminInput.value.trim()) return;
+      const [metricsRes, robotRes] = await Promise.all([
+        fetch('/admin/metrics', { headers: adminHeaders() }),
+        fetch('/admin/daily-tests', { headers: adminHeaders() }),
+      ]);
+      if (metricsRes.ok) {
+        const data = await metricsRes.json();
+        const tbody = document.getElementById('healthBody');
+        tbody.innerHTML = '';
+        for (const m of data.instances) {
+          const errPct = (m.recentErrorRate * 100).toFixed(1) + '%';
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${m.name}</td><td>${m.status}</td><td>${m.sent}</td><td>${m.delivered}</td>
+            <td>${m.read}</td><td>${m.failed}</td><td>${m.queue}</td><td>${errPct}</td>`;
+          tbody.appendChild(tr);
+        }
+      }
+      if (robotRes.ok) {
+        const rData = await robotRes.json();
+        const tbody = document.getElementById('robotBody');
+        tbody.innerHTML = '';
+        for (const r of rData.runs) {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${String(r.run_date).slice(0, 10)}</td>
+            <td>${r.uc03_ok ? '✅' : '❌'}</td>
+            <td>${r.uc11_ok ? '✅' : '❌'}</td>
+            <td>${r.uc12_ok ? '✅' : '❌'}</td>
+            <td>${r.uc14_ok ? '✅' : '❌'}</td>
+            <td>${r.uc15_ok ? '✅' : '❌'}</td>
+            <td>${r.buttons_failed ? 'SIM' : 'NÃO'}</td>
+            <td>${r.alert_sent ? 'ENVIADO' : '-'}</td>`;
+          tbody.appendChild(tr);
+        }
+      }
+    }
+
+    async function runDailyRobot() {
+      const instanceId = document.getElementById('sendInstanceId').value;
+      const targetPhone = prompt('Número B de destino para o Robô Diário (55119...):');
+      if (!targetPhone) return;
+      const res = await fetch('/admin/daily-tests/run', {
+        method: 'POST',
+        headers: adminHeaders(),
+        body: JSON.stringify({ instanceId, targetPhone }),
+      });
+      alert(JSON.stringify(await res.json(), null, 2));
+      loadHealth();
+    }
+
+    if (adminInput.value) {
+      connectEventStream();
+      loadInstances();
+    }
+    renderUcs();
+  </script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+import express, { type NextFunction, type Request, type Response } from 'express';
+import helmet from 'helmet';
+import { MultiWorkerCoordinator } from './cluster/coordinator.js';
+import { getEnv } from './config/env.js';
+import { GatewayRepository } from './db/repositories.js';
+import { createAdminRouter } from './http/admin.routes.js';
+import { createInstanceRouter } from './http/instance.routes.js';
+import { createMediaRouter } from './http/media.routes.js';
+import {
+  createInstanceRateLimiter,
+  createIpRateLimiter,
+  createRequireInstanceAuth,
+  requestLoggerMiddleware,
+  requireAdminToken,
+} from './http/middlewares.js';
+import { DailyRobotJob } from './jobs/daily-robot.js';
+import { createLabRouter } from './lab/lab.routes.js';
+import { QueueCoordinator } from './queue/worker.js';
+import { logger } from './utils/logger.js';
+import { InstanceManager } from './wa/manager.js';
+import { WebhookDispatcher } from './webhooks/dispatcher.js';
+
+export function createApp(deps: {
+  repo: GatewayRepository;
+  manager: InstanceManager;
+  queueCoordinator: QueueCoordinator;
+  webhookDispatcher: WebhookDispatcher;
+  multiWorker?: MultiWorkerCoordinator;
+  dailyRobot?: DailyRobotJob;
+}) {
+  const env = getEnv();
+  const app = express();
+
+  app.set('trust proxy', 1);
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+    })
+  );
+  app.use(express.json({ limit: '15mb' }));
+  app.use(requestLoggerMiddleware);
+  app.use(createIpRateLimiter());
+
+  app.get('/health', (_req, res) => {
+    res.json({ ok: true, service: 'whatsapp-gateway', workerId: env.WORKER_ID });
+  });
+
+  app.use(
+    '/admin',
+    requireAdminToken,
+    createAdminRouter({
+      repo: deps.repo,
+      manager: deps.manager,
+      queueCoordinator: deps.queueCoordinator,
+      webhookDispatcher: deps.webhookDispatcher,
+      dailyRobot: deps.dailyRobot,
+    })
+  );
+
+  app.use(
+    '/instances/:id/token/:token',
+    createInstanceRateLimiter(),
+    createRequireInstanceAuth(deps.repo),
+    createInstanceRouter({
+      repo: deps.repo,
+      manager: deps.manager,
+      queueCoordinator: deps.queueCoordinator,
+      multiWorker: deps.multiWorker,
+    })
+  );
+
+  app.use('/media', createMediaRouter(deps.repo));
+
+  if (env.ENABLE_LAB) {
+    app.use(
+      '/lab',
+      createLabRouter({
+        repo: deps.repo,
+        manager: deps.manager,
+        queueCoordinator: deps.queueCoordinator,
+      })
+    );
+  }
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    logger.error({ err }, 'Erro interno não tratado na API HTTP');
+    res.status(500).json({ error: 'INTERNAL_SERVER_ERROR' });
+  });
+
+  return app;
+}

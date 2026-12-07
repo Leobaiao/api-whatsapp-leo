@@ -1,0 +1,52 @@
+name: Deploy
+
+on:
+  push:
+    branches: [teste, main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'production' || 'teste' }}
+    steps:
+      - name: Deploy via SSH (Locaweb)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          script: |
+            set -e
+            cd ${{ secrets.DEPLOY_PATH }}
+            git fetch origin
+            git checkout ${{ github.ref_name }}
+            git pull origin ${{ github.ref_name }}
+            cat << 'EOF' > .env
+            PORT=3000
+            APP_PORT=${{ vars.APP_PORT || 3000 }}
+            PUBLIC_BASE_URL=${{ vars.PUBLIC_BASE_URL }}
+            NODE_ENV=production
+            POSTGRES_USER=${{ secrets.POSTGRES_USER }}
+            POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
+            POSTGRES_DB=${{ secrets.POSTGRES_DB }}
+            DATABASE_URL=postgres://${{ secrets.POSTGRES_USER }}:${{ secrets.POSTGRES_PASSWORD }}@postgres:5432/${{ secrets.POSTGRES_DB }}
+            ADMIN_TOKEN=${{ secrets.ADMIN_TOKEN }}
+            CLIENT_TOKEN=${{ secrets.CLIENT_TOKEN }}
+            SESSION_SECRET_KEY=${{ secrets.SESSION_SECRET_KEY }}
+            MEDIA_SIGNING_SECRET=${{ secrets.MEDIA_SIGNING_SECRET }}
+            MEDIA_STORAGE=${{ vars.MEDIA_STORAGE || 'local' }}
+            MEDIA_DIR=/data/media
+            RETENTION_DAYS=${{ vars.RETENTION_DAYS || 30 }}
+            S3_BUCKET=${{ vars.S3_BUCKET || '' }}
+            S3_REGION=${{ vars.S3_REGION || 'us-east-1' }}
+            S3_ENDPOINT=${{ vars.S3_ENDPOINT || '' }}
+            S3_ACCESS_KEY_ID=${{ secrets.S3_ACCESS_KEY_ID || '' }}
+            S3_SECRET_ACCESS_KEY=${{ secrets.S3_SECRET_ACCESS_KEY || '' }}
+            ENABLE_LAB=${{ github.ref_name == 'teste' && 'true' || 'false' }}
+            MULTI_WORKER=${{ vars.MULTI_WORKER || 'false' }}
+            WORKER_ID=${{ vars.WORKER_ID || 'worker-1' }}
+            EOF
+            docker compose up -d --build
+            docker compose ps

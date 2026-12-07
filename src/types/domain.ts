@@ -1,0 +1,144 @@
+export type InstanceStatus =
+  | 'CREATED'
+  | 'QR_PENDING'
+  | 'CONNECTED'
+  | 'RECONNECTING'
+  | 'LOGGED_OUT'
+  | 'BANNED'
+  | 'PAUSED';
+
+export type WebhookEventType =
+  | 'message.received'
+  | 'button.reply'
+  | 'message.sent'
+  | 'message.status'
+  | 'instance.status'
+  | 'queue.throttled'
+  | 'contact.opted_out';
+
+export interface InstanceLimits {
+  minDelay: number;
+  maxDelay: number;
+  perMinute: number;
+  perHour: number;
+  perDay: number;
+  newChatsPerDay: number;
+  typingIndicator: boolean;
+}
+
+export const DEFAULT_INSTANCE_LIMITS: InstanceLimits = {
+  minDelay: 3,
+  maxDelay: 8,
+  perMinute: 15,
+  perHour: 200,
+  perDay: 1000,
+  newChatsPerDay: 50,
+  typingIndicator: true,
+};
+
+export interface InstanceRecord {
+  id: string;
+  token_hash: string;
+  name: string;
+  status: InstanceStatus;
+  phone: string | null;
+  webhook_url: string | null;
+  webhook_secret: string | null;
+  webhook_events: WebhookEventType[] | null;
+  buttons_enabled: boolean;
+  limits: InstanceLimits;
+  last_error: string | null;
+  first_connected_at: Date | null;
+  connected_since: Date | null;
+  worker_id: string | null;
+  worker_lock_until: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export type QueueMessageType =
+  | 'text'
+  | 'image'
+  | 'document'
+  | 'audio'
+  | 'video'
+  | 'location'
+  | 'contact'
+  | 'reaction'
+  | 'button_list'
+  | 'button_actions'
+  | 'option_list';
+
+export interface QueuedJobRecord {
+  id: string;
+  instance_id: string;
+  phone: string;
+  type: QueueMessageType;
+  payload: Record<string, unknown>;
+  client_ref: string | null;
+  status: 'PENDING' | 'PROCESSING' | 'SENT' | 'FAILED' | 'CANCELLED';
+  attempts: number;
+  error_message: string | null;
+  scheduled_for: Date;
+  created_at: Date;
+  processed_at: Date | null;
+}
+
+export interface WebhookDeliveryRecord {
+  id: string;
+  instance_id: string;
+  conversation_key: string;
+  event: WebhookEventType;
+  url: string;
+  payload: Record<string, unknown>;
+  status: 'PENDING' | 'PROCESSING' | 'DELIVERED' | 'FAILED';
+  attempts: number;
+  last_status_code: number | null;
+  last_error: string | null;
+  next_retry_at: Date;
+  created_at: Date;
+  delivered_at: Date | null;
+}
+
+export interface FallbackMenuOption {
+  id: string;
+  label: string;
+}
+
+export interface FallbackMenuRecord {
+  id: string;
+  instance_id: string;
+  phone: string;
+  options_map: Record<string, FallbackMenuOption>;
+  expires_at: Date;
+  created_at: Date;
+}
+
+export interface DailyTestRunRecord {
+  id: string;
+  run_date: string;
+  instance_id: string;
+  target_phone: string;
+  uc03_ok: boolean;
+  uc11_ok: boolean;
+  uc12_ok: boolean;
+  uc14_ok: boolean;
+  uc15_ok: boolean;
+  buttons_failed: boolean;
+  alert_sent: boolean;
+  details: Record<string, unknown>;
+  created_at: Date;
+}
+
+export interface WorkerCommandRecord {
+  id: string;
+  target_worker_id: string;
+  instance_id: string;
+  command: string;
+  payload: Record<string, unknown>;
+  status: 'PENDING' | 'DONE' | 'ERROR';
+  result: Record<string, unknown> | null;
+  error_message: string | null;
+  created_at: Date;
+  completed_at: Date | null;
+}
