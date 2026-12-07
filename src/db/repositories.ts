@@ -510,13 +510,16 @@ export class GatewayRepository {
 
   async countNewChatsToday(instanceId: string): Promise<number> {
     const { rows } = await this.pool.query<{ count: number }>(
-      `SELECT COUNT(*)::int AS count FROM (
-         SELECT phone, MIN(created_at) AS first_msg_at
+      `SELECT COUNT(*)::int AS count
+       FROM (
+         SELECT DISTINCT ON (phone) phone, direction, created_at
          FROM messages
          WHERE instance_id = $1
-         GROUP BY phone
-         HAVING MIN(created_at) >= date_trunc('day', NOW() AT TIME ZONE 'UTC')
-       ) t`,
+           AND (direction = 'INBOUND' OR status IN ('SENT', 'DELIVERED', 'READ'))
+         ORDER BY phone, created_at ASC
+       ) first_msgs
+       WHERE first_msgs.direction = 'OUTBOUND'
+         AND first_msgs.created_at >= date_trunc('day', NOW() AT TIME ZONE 'UTC')`,
       [instanceId]
     );
     return rows[0]?.count ?? 0;
