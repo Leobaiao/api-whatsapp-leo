@@ -10,6 +10,7 @@ declare global {
   namespace Express {
     interface Request {
       instance?: InstanceRecord;
+      isBearerAuth?: boolean;
     }
   }
 }
@@ -55,12 +56,61 @@ export function createInstanceRateLimiter() {
 
 export function requireAdminToken(req: Request, res: Response, next: NextFunction): void {
   const env = getEnv();
-  const provided = req.header('Admin-Token');
-  if (!provided || !constantTimeEqual(provided, env.ADMIN_TOKEN)) {
+  const adminHeader = req.header('Admin-Token');
+  const authHeader = req.header('Authorization');
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
+
+  if (bearerToken) {
+    if (!constantTimeEqual(bearerToken, env.ADMIN_TOKEN)) {
+      res.status(401).json({
+        error: { code: 'UNAUTHORIZED', message: 'Token administrativo inválido ou ausente.' },
+      });
+      return;
+    }
+    req.isBearerAuth = true;
+    next();
+    return;
+  }
+
+  if (!adminHeader || !constantTimeEqual(adminHeader, env.ADMIN_TOKEN)) {
     res.status(401).json({ error: 'UNAUTHORIZED' });
     return;
   }
   next();
+}
+
+export function createRequireInstanceBearerAuth(repo: GatewayRepository) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const authHeader = req.header('Authorization');
+      const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+
+      if (!token) {
+        res.status(401).json({
+          error: { code: 'UNAUTHORIZED', message: 'Token da instância inválido ou ausente.' },
+        });
+        return;
+      }
+
+      const tokenHash = hashToken(token);
+      const instance = await repo.getInstanceByTokenHash(tokenHash);
+      const dummyHash = '0'.repeat(64);
+      const matches = constantTimeEqual(tokenHash, instance?.token_hash ?? dummyHash);
+
+      if (!instance || !matches) {
+        res.status(401).json({
+          error: { code: 'UNAUTHORIZED', message: 'Token da instância inválido ou ausente.' },
+        });
+        return;
+      }
+
+      req.instance = instance;
+      req.isBearerAuth = true;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
 }
 
 export function createRequireInstanceAuth(repo: GatewayRepository) {

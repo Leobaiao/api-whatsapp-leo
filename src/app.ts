@@ -4,12 +4,14 @@ import { MultiWorkerCoordinator } from './cluster/coordinator.js';
 import { getEnv } from './config/env.js';
 import { GatewayRepository } from './db/repositories.js';
 import { createAdminRouter } from './http/admin.routes.js';
+import { createAltApiInstanceRouter, createAltApiMessagesRouter } from './http/altapi.routes.js';
 import { createInstanceRouter } from './http/instance.routes.js';
 import { createMediaRouter } from './http/media.routes.js';
 import {
   createInstanceRateLimiter,
   createIpRateLimiter,
   createRequireInstanceAuth,
+  createRequireInstanceBearerAuth,
   requestLoggerMiddleware,
   requireAdminToken,
 } from './http/middlewares.js';
@@ -66,6 +68,28 @@ export function createApp(deps: {
       manager: deps.manager,
       queueCoordinator: deps.queueCoordinator,
       multiWorker: deps.multiWorker,
+    })
+  );
+
+  app.use(
+    '/instance',
+    createInstanceRateLimiter(),
+    createRequireInstanceBearerAuth(deps.repo),
+    createAltApiInstanceRouter({
+      repo: deps.repo,
+      manager: deps.manager,
+      queueCoordinator: deps.queueCoordinator,
+      multiWorker: deps.multiWorker,
+    })
+  );
+
+  app.use(
+    '/messages',
+    createInstanceRateLimiter(),
+    createRequireInstanceBearerAuth(deps.repo),
+    createAltApiMessagesRouter({
+      repo: deps.repo,
+      queueCoordinator: deps.queueCoordinator,
     })
   );
 

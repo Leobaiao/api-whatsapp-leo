@@ -2,6 +2,8 @@ CREATE TABLE IF NOT EXISTS instances (
     id UUID PRIMARY KEY,
     token_hash VARCHAR(64) NOT NULL,
     name VARCHAR(100) NOT NULL,
+    api_mode VARCHAR(20) NOT NULL DEFAULT 'zapi',
+    metadata JSONB,
     status VARCHAR(20) NOT NULL DEFAULT 'CREATED',
     phone VARCHAR(30),
     webhook_url TEXT,
@@ -17,6 +19,10 @@ CREATE TABLE IF NOT EXISTS instances (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE instances ADD COLUMN IF NOT EXISTS api_mode VARCHAR(20) NOT NULL DEFAULT 'zapi';
+ALTER TABLE instances ADD COLUMN IF NOT EXISTS metadata JSONB;
+CREATE INDEX IF NOT EXISTS idx_instances_token_hash ON instances (token_hash);
 
 CREATE TABLE IF NOT EXISTS wa_sessions (
     instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
@@ -63,12 +69,14 @@ CREATE TABLE IF NOT EXISTS messages (
     media_storage VARCHAR(20) NOT NULL DEFAULT 'local',
     media_mime VARCHAR(120),
     media_filename VARCHAR(255),
+    media_size BIGINT,
     client_ref VARCHAR(100),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_storage VARCHAR(20) NOT NULL DEFAULT 'local';
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_size BIGINT;
 
 CREATE INDEX IF NOT EXISTS idx_messages_wa_id
     ON messages (instance_id, wa_message_id);

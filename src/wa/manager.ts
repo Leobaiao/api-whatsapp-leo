@@ -36,7 +36,7 @@ export type WebhookEmitFn = (
 
 export interface SocketLike {
   ev: Pick<BaileysEventEmitter, 'on'>;
-  user?: { id?: string };
+  user?: { id?: string; name?: string };
   signalRepository?: {
     lidMapping?: {
       getPNForLID?: (lid: string) => Promise<string | null> | string | null;
@@ -65,6 +65,7 @@ interface ManagedSocketState {
   socket: SocketLike | null;
   qrText: string | null;
   qrImageBase64: string | null;
+  qrExpiresAt: string | null;
   qrAttempts: number;
   qrExpiryTimer: NodeJS.Timeout | null;
   reconnectAttempt: number;
@@ -130,6 +131,7 @@ export class InstanceManager extends EventEmitter {
         socket: null,
         qrText: null,
         qrImageBase64: null,
+        qrExpiresAt: null,
         qrAttempts: 0,
         qrExpiryTimer: null,
         reconnectAttempt: 0,
@@ -156,6 +158,18 @@ export class InstanceManager extends EventEmitter {
 
   hasActiveSocket(instanceId: string): boolean {
     return Boolean(this.instances.get(instanceId)?.socket);
+  }
+
+  getProfileName(instanceId: string): string | null {
+    return this.instances.get(instanceId)?.socket?.user?.name ?? null;
+  }
+
+  getCachedQrSnapshot(instanceId: string): { qrImageBase64: string | null; expiresAt: string | null } {
+    const entry = this.instances.get(instanceId);
+    return {
+      qrImageBase64: entry?.qrImageBase64 ?? null,
+      expiresAt: entry?.qrExpiresAt ?? null,
+    };
   }
 
   async restoreConnectedInstances(): Promise<void> {
@@ -230,10 +244,29 @@ export class InstanceManager extends EventEmitter {
     }
   ): Promise<void> {
     const updated = await this.repo.updateInstanceStatus(instanceId, status, options);
-    this.emit('status', { instanceId, status, phone: updated?.phone ?? options?.phone ?? null });
+    const phone = updated?.phone ?? options?.phone ?? null;
+    this.emit('status', { instanceId, status, phone });
+
+    if (updated?.api_mode === 'altapi') {
+      const altStatus =
+        status === 'CONNECTED'
+          ? 'connected'
+          : status === 'QR_PENDING'
+            ? 'qr'
+            : status === 'RECONNECTING'
+              ? 'connecting'
+              : 'disconnected';
+      await this.emitWebhook(instanceId, 'instance.status', '_instance', {
+        status: altStatus,
+        phone,
+        ...(options?.reason ? { reason: options.reason } : {}),
+      });
+      return;
+    }
+
     await this.emitWebhook(instanceId, 'instance.status', '_instance', {
       status,
-      phone: updated?.phone ?? options?.phone ?? null,
+      phone,
       ...(options?.reason ? { reason: options.reason } : {}),
     });
   }
@@ -255,6 +288,7 @@ export class InstanceManager extends EventEmitter {
 
       entry.qrText = update.qr;
       entry.qrImageBase64 = await QRCode.toDataURL(update.qr);
+      entry.qrExpiresAt = new Date(Date.now() + QR_TIMEOUT_MS).toISOString();
       await this.transitionStatus(instanceId, 'QR_PENDING', { clearConnectedSince: true });
 
       if (entry.qrExpiryTimer) clearTimeout(entry.qrExpiryTimer);
@@ -270,6 +304,7 @@ export class InstanceManager extends EventEmitter {
       this.clearTimers(entry);
       entry.qrText = null;
       entry.qrImageBase64 = null;
+      entry.qrExpiresAt = null;
       entry.qrAttempts = 0;
       entry.reconnectAttempt = 0;
       entry.mode = 'session';
@@ -355,6 +390,7 @@ export class InstanceManager extends EventEmitter {
     entry.stopping = true;
     entry.qrText = null;
     entry.qrImageBase64 = null;
+    entry.qrExpiresAt = null;
     entry.socket = null;
     try {
       sock.end();
@@ -530,6 +566,11 @@ export class InstanceManager extends EventEmitter {
   }
 
   async sendQueuedJob(job: QueuedJobRecord): Promise<string> {
+    const res = await this.sendQueuedJobDetailed(job);
+    return res.waMessageId;
+  }
+
+  async sendQueuedJobDetailed(job: QueuedJobRecord): Promise<{ waMessageId: string; viaFallback?: boolean }> {
     const sock = this.requireSocket(job.instance_id);
     const targetJid = toWhatsAppJid(job.phone);
 
@@ -666,7 +707,7 @@ export class InstanceManager extends EventEmitter {
         repo: this.repo,
         quotedOptions: options,
       });
-      return res.waMessageId;
+      return { waMessageId: res.waMessageId, viaFallback: res.viaFallback };
     } else {
       throw new Error(`Tipo de mensagem não suportado: ${job.type}`);
     }
@@ -675,7 +716,7 @@ export class InstanceManager extends EventEmitter {
     if (!waMessageId) {
       throw new Error('WhatsApp não retornou messageId para a mensagem enviada');
     }
-    return waMessageId;
+    return { waMessageId };
   }
 
   // ---------------- Eventos Recebidos ----------------
@@ -722,6 +763,9 @@ export class InstanceManager extends EventEmitter {
     sock: SocketLike,
     event: { messages: WAMessage[]; type: string }
   ): Promise<void> {
+    const inst = await this.repo.getInstanceById(instanceId);
+    const isAltApi = inst?.api_mode === 'altapi';
+
     for (const msg of event.messages) {
       if (!msg.message || msg.key.fromMe) continue;
       const remoteJid = msg.key.remoteJid ?? '';
@@ -734,10 +778,11 @@ export class InstanceManager extends EventEmitter {
 
         let type = 'unsupported';
         let text: string | null = null;
-        let mediaPayload: { url: string; mime: string; fileName: string } | null = null;
+        let mediaPayload: { url: string; mime: string; fileName: string; size?: number } | null = null;
         let mediaId: string | null = null;
         let mediaPath: string | null = null;
         let mediaStorage: 'local' | 's3' = 'local';
+        let mediaSize: number | null = null;
 
         const nativeButton = extractNativeButtonReply(m);
         if (nativeButton) {
@@ -749,13 +794,27 @@ export class InstanceManager extends EventEmitter {
             chatId,
             type,
           });
-          await this.emitWebhook(instanceId, 'button.reply', chatId, {
-            messageId: waMessageId,
-            phone,
-            buttonId: nativeButton.buttonId,
-            label: nativeButton.label,
-            viaFallback: false,
-          });
+          if (isAltApi) {
+            await this.emitWebhook(instanceId, 'message.received', chatId, {
+              messageId: waMessageId,
+              from: phone,
+              chatId: isGroup ? chatId : phone,
+              senderName: msg.pushName ?? null,
+              fromMe: false,
+              isGroup,
+              type: 'button_reply',
+              text: nativeButton.label,
+              button: { id: nativeButton.buttonId, text: nativeButton.label },
+            });
+          } else {
+            await this.emitWebhook(instanceId, 'button.reply', chatId, {
+              messageId: waMessageId,
+              phone,
+              buttonId: nativeButton.buttonId,
+              label: nativeButton.label,
+              viaFallback: false,
+            });
+          }
           continue;
         }
 
@@ -768,31 +827,34 @@ export class InstanceManager extends EventEmitter {
         } else if (m.imageMessage) {
           type = 'image';
           text = m.imageMessage.caption ?? null;
-          const saved = await this.downloadAndSaveMedia(instanceId, msg, m.imageMessage.mimetype, null);
+          const saved = await this.downloadAndSaveMedia(instanceId, msg, m.imageMessage.mimetype, null, isAltApi);
           if (saved) {
             mediaId = saved.mediaId;
             mediaPath = saved.filePath;
             mediaStorage = saved.storage;
-            mediaPayload = { url: saved.url, mime: saved.mimeType, fileName: saved.fileName };
+            mediaSize = saved.size;
+            mediaPayload = { url: saved.url, mime: saved.mimeType, fileName: saved.fileName, size: saved.size };
           }
         } else if (m.audioMessage) {
           type = 'audio';
-          const saved = await this.downloadAndSaveMedia(instanceId, msg, m.audioMessage.mimetype, null);
+          const saved = await this.downloadAndSaveMedia(instanceId, msg, m.audioMessage.mimetype, null, isAltApi);
           if (saved) {
             mediaId = saved.mediaId;
             mediaPath = saved.filePath;
             mediaStorage = saved.storage;
-            mediaPayload = { url: saved.url, mime: saved.mimeType, fileName: saved.fileName };
+            mediaSize = saved.size;
+            mediaPayload = { url: saved.url, mime: saved.mimeType, fileName: saved.fileName, size: saved.size };
           }
         } else if (m.videoMessage) {
           type = 'video';
           text = m.videoMessage.caption ?? null;
-          const saved = await this.downloadAndSaveMedia(instanceId, msg, m.videoMessage.mimetype, null);
+          const saved = await this.downloadAndSaveMedia(instanceId, msg, m.videoMessage.mimetype, null, isAltApi);
           if (saved) {
             mediaId = saved.mediaId;
             mediaPath = saved.filePath;
             mediaStorage = saved.storage;
-            mediaPayload = { url: saved.url, mime: saved.mimeType, fileName: saved.fileName };
+            mediaSize = saved.size;
+            mediaPayload = { url: saved.url, mime: saved.mimeType, fileName: saved.fileName, size: saved.size };
           }
         } else if (m.documentMessage) {
           type = 'document';
@@ -801,22 +863,25 @@ export class InstanceManager extends EventEmitter {
             instanceId,
             msg,
             m.documentMessage.mimetype,
-            m.documentMessage.fileName
+            m.documentMessage.fileName,
+            isAltApi
           );
           if (saved) {
             mediaId = saved.mediaId;
             mediaPath = saved.filePath;
             mediaStorage = saved.storage;
-            mediaPayload = { url: saved.url, mime: saved.mimeType, fileName: saved.fileName };
+            mediaSize = saved.size;
+            mediaPayload = { url: saved.url, mime: saved.mimeType, fileName: saved.fileName, size: saved.size };
           }
         } else if (m.stickerMessage) {
           type = 'sticker';
-          const saved = await this.downloadAndSaveMedia(instanceId, msg, m.stickerMessage.mimetype, null);
+          const saved = await this.downloadAndSaveMedia(instanceId, msg, m.stickerMessage.mimetype, null, isAltApi);
           if (saved) {
             mediaId = saved.mediaId;
             mediaPath = saved.filePath;
             mediaStorage = saved.storage;
-            mediaPayload = { url: saved.url, mime: saved.mimeType, fileName: saved.fileName };
+            mediaSize = saved.size;
+            mediaPayload = { url: saved.url, mime: saved.mimeType, fileName: saved.fileName, size: saved.size };
           }
         } else if (m.locationMessage) {
           type = 'location';
@@ -844,6 +909,7 @@ export class InstanceManager extends EventEmitter {
           mediaStorage,
           mediaMime: mediaPayload?.mime ?? null,
           mediaFilename: mediaPayload?.fileName ?? null,
+          mediaSize,
         });
 
         // Descadastro automático (UC-16): SAIR / PARAR / STOP
@@ -859,31 +925,71 @@ export class InstanceManager extends EventEmitter {
             const matched = matchFallbackReply(text, activeMenu.options_map);
             if (matched) {
               await this.repo.deleteFallbackMenu(activeMenu.id);
-              await this.emitWebhook(instanceId, 'button.reply', chatId, {
-                messageId: waMessageId,
-                phone,
-                buttonId: matched.buttonId,
-                label: matched.label,
-                viaFallback: true,
-              });
+              if (isAltApi) {
+                await this.emitWebhook(instanceId, 'message.received', chatId, {
+                  messageId: waMessageId,
+                  from: phone,
+                  chatId: isGroup ? chatId : phone,
+                  senderName: msg.pushName ?? null,
+                  fromMe: false,
+                  isGroup,
+                  type: 'button_reply',
+                  text: matched.label,
+                  button: { id: matched.buttonId, text: matched.label },
+                });
+              } else {
+                await this.emitWebhook(instanceId, 'button.reply', chatId, {
+                  messageId: waMessageId,
+                  phone,
+                  buttonId: matched.buttonId,
+                  label: matched.label,
+                  viaFallback: true,
+                });
+              }
               continue;
             }
           }
         }
 
         const tsSeconds = Number(msg.messageTimestamp ?? Math.floor(Date.now() / 1000));
-        await this.emitWebhook(instanceId, 'message.received', chatId, {
-          messageId: waMessageId,
-          phone,
-          chatId,
-          isGroup,
-          senderName: msg.pushName ?? null,
-          type,
-          text,
-          media: mediaPayload,
-          quoted: quotedId ? { messageId: quotedId } : null,
-          timestamp: new Date(tsSeconds * 1000).toISOString(),
-        });
+        if (isAltApi) {
+          await this.emitWebhook(instanceId, 'message.received', chatId, {
+            messageId: waMessageId,
+            from: phone,
+            chatId: isGroup ? chatId : phone,
+            senderName: msg.pushName ?? null,
+            fromMe: false,
+            isGroup,
+            type,
+            text,
+            ...(mediaPayload
+              ? {
+                  media: {
+                    url: mediaPayload.url,
+                    mimeType: mediaPayload.mime,
+                    fileName: mediaPayload.fileName,
+                    size: mediaPayload.size ?? 0,
+                  },
+                }
+              : {}),
+            ...(quotedId ? { replyTo: quotedId } : {}),
+          });
+        } else {
+          await this.emitWebhook(instanceId, 'message.received', chatId, {
+            messageId: waMessageId,
+            phone,
+            chatId,
+            isGroup,
+            senderName: msg.pushName ?? null,
+            type,
+            text,
+            media: mediaPayload
+              ? { url: mediaPayload.url, mime: mediaPayload.mime, fileName: mediaPayload.fileName }
+              : null,
+            quoted: quotedId ? { messageId: quotedId } : null,
+            timestamp: new Date(tsSeconds * 1000).toISOString(),
+          });
+        }
       } catch (err) {
         logger.error({ err, instanceId }, 'Erro ao processar mensagem recebida');
       }
@@ -894,11 +1000,12 @@ export class InstanceManager extends EventEmitter {
     instanceId: string,
     msg: WAMessage,
     mimeType?: string | null,
-    fileName?: string | null
+    fileName?: string | null,
+    permanentPublic = false
   ) {
     try {
       const buffer = (await downloadMediaMessage(msg, 'buffer', {})) as Buffer;
-      return await saveInboundMedia({ instanceId, buffer, mimeType, fileName });
+      return await saveInboundMedia({ instanceId, buffer, mimeType, fileName, permanentPublic });
     } catch (err) {
       logger.warn({ err, instanceId }, 'Falha ao baixar mídia recebida do WhatsApp');
       return null;
@@ -909,6 +1016,9 @@ export class InstanceManager extends EventEmitter {
     instanceId: string,
     updates: Array<{ key: { id?: string | null; remoteJid?: string | null }; update: { status?: number | null } }>
   ): Promise<void> {
+    const inst = await this.repo.getInstanceById(instanceId);
+    const isAltApi = inst?.api_mode === 'altapi';
+
     for (const item of updates) {
       const waMessageId = item.key.id;
       const numericStatus = item.update.status;
@@ -926,7 +1036,7 @@ export class InstanceManager extends EventEmitter {
 
       await this.emitWebhook(instanceId, 'message.status', conversationKey, {
         messageId: waMessageId,
-        status: mappedStatus,
+        status: isAltApi ? mappedStatus.toLowerCase() : mappedStatus,
       });
     }
   }

@@ -3,6 +3,7 @@ import type { DbPool } from './client.js';
 import { getPool, withTransaction } from './client.js';
 import {
   DEFAULT_INSTANCE_LIMITS,
+  type ApiMode,
   type DailyTestRunRecord,
   type FallbackMenuOption,
   type FallbackMenuRecord,
@@ -43,21 +44,27 @@ export class GatewayRepository {
     id: string;
     tokenHash: string;
     name: string;
+    apiMode?: ApiMode;
+    metadata?: Record<string, unknown> | null;
     webhookUrl?: string | null;
     webhookSecret?: string | null;
+    webhookEvents?: WebhookEventType[] | null;
     limits?: Partial<InstanceLimits>;
   }): Promise<InstanceRecord> {
     const limits: InstanceLimits = { ...DEFAULT_INSTANCE_LIMITS, ...(params.limits ?? {}) };
     const { rows } = await this.pool.query<InstanceRecord>(
-      `INSERT INTO instances (id, token_hash, name, webhook_url, webhook_secret, limits)
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+      `INSERT INTO instances (id, token_hash, name, api_mode, metadata, webhook_url, webhook_secret, webhook_events, limits)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8::jsonb, $9::jsonb)
        RETURNING *`,
       [
         params.id,
         params.tokenHash,
         params.name,
+        params.apiMode ?? 'zapi',
+        params.metadata ? JSON.stringify(params.metadata) : null,
         params.webhookUrl ?? null,
         params.webhookSecret ?? null,
+        params.webhookEvents ? JSON.stringify(params.webhookEvents) : null,
         JSON.stringify(limits),
       ]
     );
@@ -66,6 +73,14 @@ export class GatewayRepository {
 
   async getInstanceById(id: string): Promise<InstanceRecord | null> {
     const { rows } = await this.pool.query<InstanceRecord>('SELECT * FROM instances WHERE id = $1', [id]);
+    return rows[0] ?? null;
+  }
+
+  async getInstanceByTokenHash(tokenHash: string): Promise<InstanceRecord | null> {
+    const { rows } = await this.pool.query<InstanceRecord>(
+      'SELECT * FROM instances WHERE token_hash = $1 LIMIT 1',
+      [tokenHash]
+    );
     return rows[0] ?? null;
   }
 
@@ -428,10 +443,11 @@ export class GatewayRepository {
     mediaStorage?: 'local' | 's3';
     mediaMime?: string | null;
     mediaFilename?: string | null;
+    mediaSize?: number | null;
   }): Promise<void> {
     await this.pool.query(
-      `INSERT INTO messages (id, instance_id, wa_message_id, phone, chat_id, direction, type, status, media_id, media_path, media_storage, media_mime, media_filename)
-       VALUES ($1, $2, $3, $4, $5, 'INBOUND', $6, 'RECEIVED', $7, $8, $9, $10, $11)`,
+      `INSERT INTO messages (id, instance_id, wa_message_id, phone, chat_id, direction, type, status, media_id, media_path, media_storage, media_mime, media_filename, media_size)
+       VALUES ($1, $2, $3, $4, $5, 'INBOUND', $6, 'RECEIVED', $7, $8, $9, $10, $11, $12)`,
       [
         params.id ?? crypto.randomUUID(),
         params.instanceId,
@@ -444,6 +460,7 @@ export class GatewayRepository {
         params.mediaStorage ?? 'local',
         params.mediaMime ?? null,
         params.mediaFilename ?? null,
+        params.mediaSize ?? null,
       ]
     );
   }

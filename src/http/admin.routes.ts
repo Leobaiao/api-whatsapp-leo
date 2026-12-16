@@ -13,6 +13,14 @@ const createInstanceSchema = z.object({
   name: z.string().trim().min(1).max(100),
   webhookUrl: z.string().url().optional().nullable(),
   webhookSecret: z.string().min(8).max(128).optional().nullable(),
+  webhook: z
+    .object({
+      url: z.string().url(),
+      secret: z.string().min(8).max(128).optional(),
+      events: z.array(z.string()).optional(),
+    })
+    .optional(),
+  metadata: z.record(z.unknown()).optional(),
   limits: z
     .object({
       minDelay: z.number().optional(),
@@ -51,23 +59,43 @@ export function createAdminRouter(params: {
         return;
       }
 
+      const isAltApi = Boolean(req.isBearerAuth || parsed.data.webhook);
+      const webhookUrl = parsed.data.webhook?.url ?? parsed.data.webhookUrl ?? null;
+      const webhookSecret =
+        parsed.data.webhook?.secret ??
+        parsed.data.webhookSecret ??
+        (webhookUrl ? generateToken(24) : null);
+      const webhookEvents = parsed.data.webhook?.events as
+        | import('../types/domain.js').WebhookEventType[]
+        | undefined;
+
       const id = crypto.randomUUID();
       const plainToken = generateToken(32);
       const tokenHash = hashToken(plainToken);
-      const webhookSecret =
-        parsed.data.webhookSecret ?? (parsed.data.webhookUrl ? generateToken(24) : null);
       const limits = sanitizeLimits(parsed.data.limits);
 
       const created = await repo.createInstance({
         id,
         tokenHash,
         name: parsed.data.name,
-        webhookUrl: parsed.data.webhookUrl ?? null,
+        apiMode: isAltApi ? 'altapi' : 'zapi',
+        metadata: parsed.data.metadata ?? null,
+        webhookUrl,
         webhookSecret,
+        webhookEvents: webhookEvents ?? null,
         limits,
       });
 
       queueCoordinator.ensureWorker(created.id);
+
+      if (isAltApi) {
+        res.status(201).json({
+          instanceId: created.id,
+          token: plainToken,
+          status: 'disconnected',
+        });
+        return;
+      }
 
       res.status(201).json({
         id: created.id,
@@ -85,9 +113,29 @@ export function createAdminRouter(params: {
   });
 
   // GET /admin/instances
-  router.get('/instances', async (_req, res, next) => {
+  router.get('/instances', async (req, res, next) => {
     try {
       const list = await repo.listInstancesWithStats();
+      if (req.isBearerAuth) {
+        res.json(
+          list.map((inst) => ({
+            instanceId: inst.id,
+            name: inst.name,
+            status:
+              inst.status === 'CONNECTED'
+                ? 'connected'
+                : inst.status === 'QR_PENDING'
+                  ? 'qr'
+                  : inst.status === 'RECONNECTING'
+                    ? 'connecting'
+                    : 'disconnected',
+            phone: inst.phone,
+            metadata: inst.metadata,
+            createdAt: inst.created_at,
+          }))
+        );
+        return;
+      }
       res.json({
         instances: list.map((inst) => ({
           id: inst.id,
@@ -152,6 +200,10 @@ export function createAdminRouter(params: {
     try {
       queueCoordinator.stopWorker(req.params.id);
       const deleted = await manager.stopAndDeleteInstance(req.params.id);
+      if (req.isBearerAuth) {
+        res.status(204).send();
+        return;
+      }
       if (!deleted) {
         res.status(404).json({ error: 'INSTANCE_NOT_FOUND' });
         return;

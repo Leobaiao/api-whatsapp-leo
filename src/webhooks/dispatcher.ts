@@ -91,8 +91,32 @@ export class WebhookDispatcher {
   async deliverOne(delivery: WebhookDeliveryRecord): Promise<void> {
     const instance = await this.repo.getInstanceById(delivery.instance_id);
     const secret = instance?.webhook_secret ?? '';
-    const body = JSON.stringify(delivery.payload);
+    const isAltApi = instance?.api_mode === 'altapi';
+
+    const body = isAltApi
+      ? JSON.stringify({
+          event: delivery.event,
+          instanceId: delivery.instance_id,
+          timestamp: delivery.created_at instanceof Date ? delivery.created_at.getTime() : Date.now(),
+          data: delivery.payload,
+        })
+      : JSON.stringify(delivery.payload);
+
     const signature = signHmacSha256(secret, body);
+
+    const headers: Record<string, string> = isAltApi
+      ? {
+          'Content-Type': 'application/json',
+          'X-AltApi-Event': delivery.event,
+          'X-AltApi-Signature': signature,
+          'X-Gateway-Delivery': delivery.id,
+        }
+      : {
+          'Content-Type': 'application/json',
+          'X-Gateway-Event': delivery.event,
+          'X-Gateway-Signature': `sha256=${signature}`,
+          'X-Gateway-Delivery': delivery.id,
+        };
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10_000);
@@ -100,12 +124,7 @@ export class WebhookDispatcher {
     try {
       const res = await this.fetchFn(delivery.url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Gateway-Event': delivery.event,
-          'X-Gateway-Signature': `sha256=${signature}`,
-          'X-Gateway-Delivery': delivery.id,
-        },
+        headers,
         body,
         signal: controller.signal,
       });

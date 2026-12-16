@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { GatewayRepository } from '../db/repositories.js';
 import { logger, maskPhone } from '../utils/logger.js';
 import { InstanceManager, toWhatsAppJid, type WebhookEmitFn } from '../wa/manager.js';
@@ -14,6 +15,14 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export interface JobCompletionEvent {
+  jobId: string;
+  status: 'SENT' | 'FAILED';
+  waMessageId?: string;
+  viaFallback?: boolean;
+  error?: string;
+}
+
 export class InstanceQueueWorker {
   private running = false;
   private lastThrottleKey: string | null = null;
@@ -22,7 +31,8 @@ export class InstanceQueueWorker {
     private readonly instanceId: string,
     private readonly repo: GatewayRepository,
     private readonly manager: InstanceManager,
-    private readonly emitWebhook: WebhookEmitFn
+    private readonly emitWebhook: WebhookEmitFn,
+    private readonly onJobDone?: (evt: JobCompletionEvent) => void
   ) {}
 
   start(): void {
@@ -114,7 +124,8 @@ export class InstanceQueueWorker {
             await sleep(computeTypingDelayMs(job.payload));
           }
 
-          const waMessageId = await this.manager.sendQueuedJob(job);
+          const sendRes = await this.manager.sendQueuedJobDetailed(job);
+          const waMessageId = sendRes.waMessageId;
           await this.repo.markJobSent(job.id);
           await this.repo.recordOutboundMessage({
             instanceId: this.instanceId,
@@ -127,11 +138,25 @@ export class InstanceQueueWorker {
             clientRef: job.client_ref,
           });
 
-          await this.emitWebhook(this.instanceId, 'message.sent', chatId, {
-            zaapId: job.id,
-            messageId: waMessageId,
-            clientRef: job.client_ref,
+          this.onJobDone?.({
+            jobId: job.id,
+            status: 'SENT',
+            waMessageId,
+            viaFallback: sendRes.viaFallback,
           });
+
+          if (instance.api_mode === 'altapi') {
+            await this.emitWebhook(this.instanceId, 'message.status', chatId, {
+              messageId: waMessageId,
+              status: 'sent',
+            });
+          } else {
+            await this.emitWebhook(this.instanceId, 'message.sent', chatId, {
+              zaapId: job.id,
+              messageId: waMessageId,
+              clientRef: job.client_ref,
+            });
+          }
         } catch (err) {
           const errMsg = err instanceof Error ? err.message : 'Erro desconhecido ao enviar mensagem';
           logger.warn(
@@ -149,9 +174,11 @@ export class InstanceQueueWorker {
             errorMessage: errMsg,
             clientRef: job.client_ref,
           });
+          this.onJobDone?.({ jobId: job.id, status: 'FAILED', error: errMsg });
           await this.emitWebhook(this.instanceId, 'message.status', chatId, {
-            zaapId: job.id,
-            status: 'FAILED',
+            ...(instance.api_mode === 'altapi' ? {} : { zaapId: job.id }),
+            messageId: job.id,
+            status: instance.api_mode === 'altapi' ? 'failed' : 'FAILED',
             error: errMsg,
           });
 
@@ -182,20 +209,44 @@ export class InstanceQueueWorker {
   }
 }
 
-export class QueueCoordinator {
+export class QueueCoordinator extends EventEmitter {
   private readonly workers = new Map<string, InstanceQueueWorker>();
 
   constructor(
     private readonly repo: GatewayRepository,
     private readonly manager: InstanceManager,
     private readonly emitWebhook: WebhookEmitFn
-  ) {}
+  ) {
+    super();
+  }
 
   ensureWorker(instanceId: string): void {
     if (this.workers.has(instanceId)) return;
-    const worker = new InstanceQueueWorker(instanceId, this.repo, this.manager, this.emitWebhook);
+    const worker = new InstanceQueueWorker(
+      instanceId,
+      this.repo,
+      this.manager,
+      this.emitWebhook,
+      (evt) => this.emit(`job:${evt.jobId}`, evt)
+    );
     this.workers.set(instanceId, worker);
     worker.start();
+  }
+
+  waitForJob(jobId: string, timeoutMs = 25_000): Promise<JobCompletionEvent> {
+    return new Promise((resolve, reject) => {
+      const eventName = `job:${jobId}`;
+      const timer = setTimeout(() => {
+        this.off(eventName, handler);
+        reject(new Error('TIMEOUT_WAITING_FOR_SEND'));
+      }, timeoutMs);
+
+      const handler = (evt: JobCompletionEvent) => {
+        clearTimeout(timer);
+        resolve(evt);
+      };
+      this.once(eventName, handler);
+    });
   }
 
   stopWorker(instanceId: string): void {

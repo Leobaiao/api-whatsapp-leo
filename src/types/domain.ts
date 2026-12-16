@@ -36,10 +36,14 @@ export const DEFAULT_INSTANCE_LIMITS: InstanceLimits = {
   typingIndicator: true,
 };
 
+export type ApiMode = 'zapi' | 'altapi';
+
 export interface InstanceRecord {
   id: string;
   token_hash: string;
   name: string;
+  api_mode: ApiMode;
+  metadata: Record<string, unknown> | null;
   status: InstanceStatus;
   phone: string | null;
   webhook_url: string | null;

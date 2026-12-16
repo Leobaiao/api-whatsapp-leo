@@ -70,12 +70,14 @@ export async function saveInboundMedia(params: {
   buffer: Buffer;
   mimeType?: string | null;
   fileName?: string | null;
+  permanentPublic?: boolean;
 }): Promise<{
   mediaId: string;
   filePath: string;
   storage: 'local' | 's3';
   mimeType: string;
   fileName: string;
+  size: number;
   url: string;
 }> {
   const env = getEnv();
@@ -83,8 +85,12 @@ export async function saveInboundMedia(params: {
   const ext = extensionFromMime(params.mimeType, params.fileName);
   const mimeType = params.mimeType ?? 'application/octet-stream';
   const fileName = params.fileName ?? `${mediaId}.${ext}`;
+  const size = params.buffer.byteLength;
   const ttlSeconds = env.RETENTION_DAYS * 86_400;
-  const url = signMediaUrl(mediaId, ttlSeconds);
+  const base = env.PUBLIC_BASE_URL.replace(/\/+$/, '');
+  const url = params.permanentPublic
+    ? `${base}/media/p/${mediaId}.${ext}`
+    : signMediaUrl(mediaId, ttlSeconds);
 
   if (env.MEDIA_STORAGE === 's3' && env.S3_BUCKET) {
     const key = `${env.S3_PREFIX.replace(/\/+$/, '')}/${params.instanceId}/${mediaId}.${ext}`;
@@ -96,7 +102,7 @@ export async function saveInboundMedia(params: {
         ContentType: mimeType,
       })
     );
-    return { mediaId, filePath: key, storage: 's3', mimeType, fileName, url };
+    return { mediaId, filePath: key, storage: 's3', mimeType, fileName, size, url };
   }
 
   const instanceDir = path.resolve(env.MEDIA_DIR, params.instanceId);
@@ -104,7 +110,7 @@ export async function saveInboundMedia(params: {
   const filePath = path.join(instanceDir, `${mediaId}.${ext}`);
   await fs.writeFile(filePath, params.buffer);
 
-  return { mediaId, filePath, storage: 'local', mimeType, fileName, url };
+  return { mediaId, filePath, storage: 'local', mimeType, fileName, size, url };
 }
 
 export async function getSignedS3DownloadUrl(key: string, expiresInSeconds = 300): Promise<string> {
