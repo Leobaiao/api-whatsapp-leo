@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Roteiro de Testes Manuais — AltAPI v1 (AltDesk)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1220;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --info: #3b82f6;
+      --purple: #8b5cf6;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; line-height: 1.45; }
+    a { color: #60a5fa; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start;
+      justify-content: space-between; margin-bottom: 18px;
+      padding-bottom: 14px; border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0 0 4px; font-size: 1.35rem; }
+    h2 { margin: 0 0 12px; font-size: 1.1rem; }
+    h3 { margin: 16px 0 10px; font-size: 1rem; color: #cbd5e1; }
+    .muted { color: var(--muted); font-size: 0.88rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, select, textarea, button {
+      background: var(--card-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 7px 10px; font-size: 0.88rem;
+    }
+    textarea { width: 100%; min-height: 54px; resize: vertical; }
+    button { background: var(--info); border: none; cursor: pointer; font-weight: 600; }
+    button.secondary { background: var(--card); border: 1px solid var(--border); color: var(--text); }
+    button.success { background: var(--accent); color: #052e16; }
+    button.danger { background: var(--danger); color: #fff; }
+    button.warn { background: var(--warn); color: #1c1917; }
+    button.sm { padding: 4px 8px; font-size: 0.78rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .field label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+    .field input, .field select { width: 100%; }
+    .env-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .env-pill {
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.82rem;
+    }
+    .stats-bar {
+      position: sticky; top: 10px; z-index: 20;
+      background: rgba(15, 23, 42, 0.96); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px;
+      margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    }
+    .stat-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .chip { padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: #334155; color: #e2e8f0; }
+    .chip.PASS { background: #064e3b; color: #6ee7b7; }
+    .chip.FAIL { background: #7f1d1d; color: #fca5a5; }
+    .chip.BLOQUEADO { background: #78350f; color: #fcd34d; }
+    .chip.NA { background: #312e81; color: #c7d2fe; }
+    .chip.PENDENTE { background: #1e293b; border: 1px solid var(--border); color: #94a3b8; }
+    .progress-wrap { width: 180px; height: 8px; background: var(--card-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+    .progress-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.2s ease; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; }
+    .phase-badge {
+      display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 0.74rem;
+      font-weight: 700; background: #1e3a8a; color: #bfdbfe;
+    }
+    .uc-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      margin-bottom: 12px; overflow: hidden;
+    }
+    .uc-card.status-PASS { border-left: 4px solid var(--accent); }
+    .uc-card.status-FAIL { border-left: 4px solid var(--danger); }
+    .uc-card.status-BLOQUEADO { border-left: 4px solid var(--warn); }
+    .uc-card.status-NA { border-left: 4px solid var(--purple); }
+    .uc-head {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      padding: 12px 16px; cursor: pointer; background: rgba(11, 18, 32, 0.45);
+    }
+    .uc-head-left { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .uc-title { font-weight: 700; font-size: 0.96rem; }
+    .uc-body { padding: 14px 16px; border-top: 1px solid var(--border); display: none; }
+    .uc-card.open .uc-body { display: block; }
+    .meta-row { font-size: 0.86rem; margin-bottom: 6px; }
+    .meta-row strong { color: #cbd5e1; }
+    ol.steps { margin: 8px 0 12px 20px; padding: 0; font-size: 0.88rem; }
+    ol.steps li { margin-bottom: 5px; }
+    .code-wrap { position: relative; margin: 8px 0 12px; }
+    pre {
+      background: #090e1a; border: 1px solid var(--border); padding: 10px 12px;
+      border-radius: 6px; overflow-x: auto; font-size: 0.8rem; margin: 0; color: #e2e8f0;
+    }
+    .copy-btn { position: absolute; top: 6px; right: 6px; }
+    .check-list { list-style: none; padding: 0; margin: 8px 0 12px; }
+    .check-list li { margin-bottom: 6px; font-size: 0.88rem; }
+    .check-list label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+    .check-list input[type="checkbox"] { margin-top: 3px; width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+    .status-select.PASS { border-color: var(--accent); color: #6ee7b7; }
+    .status-select.FAIL { border-color: var(--danger); color: #fca5a5; }
+    .status-select.BLOQUEADO { border-color: var(--warn); color: #fcd34d; }
+    .status-select.NA { border-color: var(--purple); color: #c7d2fe; }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: #064e3b; color: #ecfdf5;
+      border: 1px solid var(--accent); padding: 10px 14px; border-radius: 8px;
+      font-size: 0.86rem; display: none; z-index: 100;
+    }
+    .toast.show { display: block; }
+    code { background: rgba(15, 23, 42, 0.8); padding: 1px 5px; border-radius: 4px; font-size: 0.84em; }
+    @media print {
+      .stats-bar, .actions, .filters, .copy-btn { display: none !important; }
+      body { background: #fff; color: #000; }
+      .card, .uc-card { border-color: #ccc; background: #fff; }
+      .uc-body { display: block !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>🧪 Roteiro de Testes Manuais: WhatsApp Dedicado (AltAPI v1)</h1>
+      <div class="muted">
+        <strong>Projeto:</strong> AltDesk Omnichannel · <strong>Módulo:</strong> Integração WhatsApp Dedicado — AltAPI v1 (substituição de WuzAPI e GTI) ·
+        <strong>Build:</strong> <code>0.99.93</code> (Build <code>93</code> · branches <code>feat/altapi</code> / <code>teste</code>)
+      </div>
+      <div class="env-list">
+        <span class="env-pill">App Cliente: <a href="https://teste.altdesk.com.br" target="_blank" rel="noreferrer">teste.altdesk.com.br</a></span>
+        <span class="env-pill">Backend Cliente: <a href="https://api-teste.altdesk.com.br" target="_blank" rel="noreferrer">api-teste.altdesk.com.br</a></span>
+        <span class="env-pill">Superadmin: <a href="https://admin-teste.altdesk.com.br" target="_blank" rel="noreferrer">admin-teste.altdesk.com.br</a></span>
+        <span class="env-pill">Gateway AltAPI: <a href="https://altapi.altdesk.com.br" target="_blank" rel="noreferrer">altapi.altdesk.com.br</a></span>
+      </div>
+    </div>
+    <div class="actions">
+      <a href="/lab"><button type="button" class="secondary">← Lab Gateway</button></a>
+      <button type="button" class="secondary" onclick="checkGatewayHealth()">Checar /health</button>
+      <button type="button" class="success" onclick="exportMarkdown()">Exportar .md</button>
+      <button type="button" class="secondary" onclick="exportJson()">Exportar .json</button>
+      <button type="button" class="danger" onclick="resetAllProgress()">Resetar</button>
+    </div>
+  </header>
+
+  <div class="stats-bar">
+    <div class="stat-chips" id="statChips"></div>
+    <div class="filters">
+      <div class="progress-wrap" title="Progresso concluído (PASS + N/A)">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <select id="phaseFilter" onchange="renderAll()">
+        <option value="ALL">Todas as Fases (F1–F6)</option>
+        <option value="F1">F1 — Provisionamento e Instâncias</option>
+        <option value="F2">F2 — Recebimento (Inbound)</option>
+        <option value="F3">F3 — Envio e Status</option>
+        <option value="F4">F4 — Botões, Segurança e Webhook</option>
+        <option value="F5">F5 — Resiliência, Desconexão e Exclusão</option>
+        <option value="F6">F6 — Regressão / Limpeza Visual</option>
+      </select>
+      <select id="statusFilter" onchange="renderAll()">
+        <option value="ALL">Todos os Status</option>
+        <option value="PENDENTE">PENDENTE</option>
+        <option value="PASS">PASS</option>
+        <option value="FAIL">FAIL</option>
+        <option value="BLOQUEADO">BLOQUEADO</option>
+        <option value="NA">N/A</option>
+      </select>
+      <button type="button" class="secondary sm" onclick="toggleAllCards(true)">Expandir todos</button>
+      <button type="button" class="secondary sm" onclick="toggleAllCards(false)">Recolher todos</button>
+    </div>
+  </div>
+
+  <!-- METADADOS DA EXECUÇÃO -->
+  <section class="card">
+    <h2>Dados da Execução</h2>
+    <div class="grid">
+      <div class="field"><label>Responsável pelo teste</label><input id="meta_responsavel" placeholder="Ex.: Leo" oninput="saveMeta()" /></div>
+      <div class="field"><label>Data da execução</label><input id="meta_data" type="date" oninput="saveMeta()" /></div>
+      <div class="field"><label>Número A (WhatsApp da empresa / conectado)</label><input id="meta_numA" placeholder="5511..." oninput="saveMeta()" /></div>
+      <div class="field"><label>Número B (Cliente final / celular de teste)</label><input id="meta_numB" placeholder="5511..." oninput="saveMeta()" /></div>
+      <div class="field"><label>Empresa (Tenant) usada no teste</label><input id="meta_tenant" placeholder="Nome da empresa" oninput="saveMeta()" /></div>
+      <div class="field"><label>ConnectorId gerado</label><input id="meta_connectorId" placeholder="altapi-..." oninput="saveMeta()" /></div>
+      <div class="field"><label>InstanceId na AltAPI</label><input id="meta_instanceId" placeholder="UUID da instância" oninput="saveMeta()" /></div>
+      <div class="field"><label>Instance Token (opcional, p/ comandos curl)</label><input id="meta_instanceToken" placeholder="Token da instância (UC-19)" oninput="saveMeta()" /></div>
+    </div>
+    <div id="healthResult" class="muted" style="margin-top:10px;"></div>
+  </section>
+
+  <!-- 1. PRÉ-REQUISITOS -->
+  <section class="card">
+    <h2>1. 🛠️ Pré-requisitos</h2>
+    <ul class="check-list" id="prereqList"></ul>
+  </section>
+
+  <!-- 2. CHECKLIST RESUMIDO -->
+  <section class="card">
+    <h2>2. 📋 Checklist de Casos de Uso (UC-01 a UC-28)</h2>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>UC</th>
+            <th>Fase</th>
+            <th>Descrição</th>
+            <th>Resultado</th>
+            <th>Celular / Versão WA</th>
+            <th>Observação</th>
+            <th>Detalhes</th>
+          </tr>
+        </thead>
+        <tbody id="summaryTableBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 3. DETALHAMENTO DOS CASOS DE TESTE -->
+  <section>
+    <h2>3. 📝 Detalhamento dos Casos de Teste</h2>
+    <div id="ucCardsContainer"></div>
+  </section>
+
+  <!-- 4. PARECER DE HOMOLOGAÇÃO -->
+  <section class="card">
+    <h2>4. 📊 Parecer de Homologação e Liberação para Produção</h2>
+    <h3>Resumo de Execução</h3>
+    <table style="max-width:420px; margin-bottom:16px;">
+      <thead><tr><th>Status</th><th>Quantidade</th></tr></thead>
+      <tbody id="homologSummaryBody"></tbody>
+    </table>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <h3 style="margin:0;">Registro de Bugs / Ajustes Encontrados</h3>
+      <button type="button" class="secondary sm" onclick="addBugRow()">+ Adicionar Bug</button>
+    </div>
+    <div style="overflow-x:auto; margin-top:8px; margin-bottom:16px;">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:90px;">UC</th>
+            <th>Descrição do problema</th>
+            <th style="width:130px;">Severidade</th>
+            <th style="width:160px;">Status da correção</th>
+            <th style="width:60px;"></th>
+          </tr>
+        </thead>
+        <tbody id="bugsTableBody"></tbody>
+      </table>
+    </div>
+
+    <h3>Checklist Final antes do Corte Único em Produção</h3>
+    <ul class="check-list" id="cutoverList"></ul>
+    <div class="code-wrap">
+      <button type="button" class="secondary sm copy-btn" onclick="copyText('cutoverCmds')">Copiar</button>
+      <pre id="cutoverCmds">docker exec -it altdesk_api_prod node dist/backend/src/scripts/migrate-gti-to-altapi.js --dry-run
+docker exec -it altdesk_api_prod node dist/backend/src/scripts/migrate-gti-to-altapi.js</pre>
+    </div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'altdesk_altapi_qa_v1';
+
+    const PREREQS = [
+      'Dois aparelhos com WhatsApp ativo: Celular A (WhatsApp Dedicado da empresa) e Celular B (cliente final + grupo de teste).',
+      'Arquivos preparados no computador e Celular B: imagem (.jpg/.png), áudio/nota de voz (.ogg/.mp3), vídeo curto (.mp4 < 15 MB) e documento (.pdf).',
+      'Conta Administrador em https://teste.altdesk.com.br (sem canal WhatsApp dedicado ativo no início da F1).',
+      'Conta Superadmin em https://admin-teste.altdesk.com.br + acesso ao ADMIN_TOKEN da AltAPI ou SSH na VPS (UC-19, UC-20, UC-22, UC-25).',
+      'Checagem inicial: https://altapi.altdesk.com.br/health responde HTTP 200 {"ok":true,...} e deploy da branch teste concluiu com ALTAPI_ADMIN_TOKEN_TESTE.'
+    ];
+
+    const CUTOVER_CHECKS = [
+      'Todos os UCs críticos (F1, F2, F3, UC-20, UC-22, UC-24, UC-25) em PASS.',
+      'Secret ALTAPI_ADMIN_TOKEN cadastrado no GitHub (produção).',
+      'PR da branch feat/altapi -> main revisado e aprovado.',
+      'Clientes que hoje usam GTI avisados da janela de corte e da necessidade de ler o novo QR Code.',
+      'No dia do corte, após deploy da main, executado migrate-gti-to-altapi.js (--dry-run e execução real).',
+      'QR Code do número do Sandbox lido na AltAPI e testado via /comecar.'
+    ];
+
+    const PHASE_NAMES = {
+      F1: 'F1 — Provisionamento e Gerenciamento de Instâncias',
+      F2: 'F2 — Recebimento de Mensagens (Inbound: Celular B → AltDesk)',
+      F3: 'F3 — Envio de Mensagens, Conversas e Status (AltDesk → Celular B)',
+      F4: 'F4 — Botões, Segurança e Ferramentas de Webhook',
+      F5: 'F5 — Resiliência, Desconexão e Exclusão',
+      F6: 'F6 — Regressão / "Nada quebrou"'
+    };
+
+    const UCS = [
+      {
+        id: 'UC-01', phase: 'F1', title: 'Solicitar WhatsApp Dedicado (App do Cliente)',
+        where: 'https://teste.altdesk.com.br → Configurações → Integrações → aba WhatsApp',
+        pre: 'Empresa de teste sem conector ALTAPI nem solicitação PENDING.',
+        steps: [
+          'Clique em Solicitar WhatsApp.',
+          'Tente clicar em Confirmar Solicitação sem marcar o checkbox do Termo de Responsabilidade.',
+          'Marque o checkbox declarando ciência e clique em Confirmar Solicitação.',
+          'Recarregue a página (F5) e confira se o status continua exibido.'
+        ],
+        expected: [
+          'O botão fica desabilitado enquanto o termo não é aceito.',
+          'Após confirmar, o modal fecha, aparece a mensagem de confirmação e o card exibe Solicitação em Fila de Atendimento.',
+          'Não há menção a "lote" nem a "GTI" no texto exibido ao cliente.',
+          'Após F5, o botão Solicitar WhatsApp não aparece mais (bloqueio de pedido duplicado).'
+        ]
+      },
+      {
+        id: 'UC-02', phase: 'F1', title: 'Aprovar pedido em 1 clique no Superadmin (criação automática na AltAPI)',
+        where: 'https://admin-teste.altdesk.com.br → Instâncias → Fila de Pedidos',
+        pre: 'UC-01 concluído com pedido PENDING. Deixar teste.altdesk.com.br aberto em paralelo na aba WhatsApp.',
+        steps: [
+          'No Superadmin, acesse Instâncias e confira as sub-abas disponíveis.',
+          'Abra Fila de Pedidos, localize a empresa do UC-01 e clique em Aprovar e criar instância.',
+          'Confirme no modal exibido.',
+          'Vá para a sub-aba Conectores Ativos e localize o conector criado.'
+        ],
+        expected: [
+          'A sub-aba Lote de Instâncias GTI não existe mais.',
+          'Não há dropdown para escolher instância pré-cadastrada: a aprovação cria a instância automaticamente na AltAPI.',
+          'O pedido muda de Pendente para Atendido (Concluído).',
+          'Em Conectores Ativos, aparece o novo conector com badge ALTAPI, status Desconectado (ou Aguardando QR) e ConnectorId iniciando com altapi-....',
+          'Na aba aberta do cliente (teste.altdesk.com.br), o evento channel:ready_for_qr atualiza a tela em tempo real exibindo o botão Escanear QR Code (sem precisar de F5).'
+        ]
+      },
+      {
+        id: 'UC-03', phase: 'F1', title: 'Conectar Celular A por QR Code e acompanhar status em tempo real',
+        where: 'https://teste.altdesk.com.br → Integrações → aba WhatsApp',
+        pre: 'UC-02 concluído e Celular A em mãos.',
+        steps: [
+          'Clique em Escanear QR Code.',
+          'Aguarde ~25 segundos sem escanear para validar a atualização automática do QR Code (ou escaneie diretamente).',
+          'No Celular A, abra WhatsApp → Aparelhos conectados → Conectar aparelho e aponte a câmera para o QR exibido.',
+          'Aguarde até 5 segundos após a leitura no celular.'
+        ],
+        expected: [
+          'O QR Code é exibido nítido em fundo branco (sem erro de base64 quebrado).',
+          'Enquanto aguarda leitura, o polling (GET /api/settings/channels/whatsapp/:id/status) renova o QR caso ele gire na AltAPI.',
+          'Logo após escanear no Celular A, o QR some automaticamente, aparece ✅ WhatsApp conectado com sucesso!, o status muda para Conectado e Ativo e o número do Celular A (+55...) é exibido junto ao botão Desconectar WhatsApp.'
+        ]
+      },
+      {
+        id: 'UC-04', phase: 'F1', title: 'Sincronizar status (Sync) e inspecionar webhook no Superadmin',
+        where: 'https://admin-teste.altdesk.com.br → Instâncias → Conectores Ativos',
+        pre: 'UC-03 conectado.',
+        steps: [
+          'Na linha do conector ALTAPI, clique em 🔄 Sync.',
+          'Verifique o status e o badge de telefone na tabela.',
+          'Clique em ⚓ Webhook.',
+          'Confira a URL exibida e o path completo sugerido abaixo do campo.',
+          'Clique em Salvar Webhook para validar o PUT /instance/webhook.'
+        ],
+        expected: [
+          'Sync retorna sucesso, exibe status Online e mostra o badge 📞 <Número A> ao lado do nome do canal.',
+          'O modal de Webhook consulta a AltAPI e exibe a URL https://api-teste.altdesk.com.br/api/webhooks/whatsapp/altapi/<connectorId> e os eventos message.received, message.status, instance.status.',
+          'Não há referência a "GTI" nem botão Limpar Tudo para conectores ALTAPI.',
+          'Clicar em Salvar Webhook grava com sucesso sem erro.'
+        ]
+      },
+      {
+        id: 'UC-05', phase: 'F1', title: 'Testar conexão e permissões de atendentes em Integração de Canais',
+        where: 'https://teste.altdesk.com.br → Integrações → aba Integração de Canais',
+        pre: 'UC-03 conectado.',
+        steps: [
+          'Abra a aba Integração de Canais e selecione o conector (ALTAPI) no dropdown.',
+          'Clique em Testar Conexão.',
+          'Deixe todos os funcionários desmarcados (Global), clique em Salvar Integrações; depois teste marcando apenas 1 atendente específico e salve novamente.'
+        ],
+        expected: [
+          'Testar Conexão retorna ✅ Conexão OK: Estado atual = connected.',
+          'Não existe mais nenhum resquício da tela antiga da WuzAPI nesta aba nem na aba WhatsApp.',
+          'Salvar permissões (Global / restrito por atendente) persiste corretamente após F5.'
+        ]
+      },
+      {
+        id: 'UC-06', phase: 'F1', title: 'Conectar (ConnectModal) e desconectar pelo painel Superadmin',
+        where: 'https://admin-teste.altdesk.com.br → Instâncias → Conectores Ativos',
+        pre: 'Conector ALTAPI ativo.',
+        steps: [
+          'Na linha do conector ALTAPI, clique em 🔌 Desconectar e confirme.',
+          'Observe a mudança do botão para 🔗 Conectar e clique nele.',
+          'Clique em Gerar QR Code dentro do modal e reconecte o Celular A.'
+        ],
+        expected: [
+          'Desconectar executa logout real e muda o status para Desconectado.',
+          'O ConnectModal exibe apenas a opção de QR Code (sem seção de Pareamento por Número / Pairing Code).',
+          'Após gerar e ler o QR Code no Celular A, clique em 🔄 Sync na tabela e confirme que voltou para Online.'
+        ]
+      },
+      {
+        id: 'UC-07', phase: 'F2', title: 'Receber mensagem de texto (Celular B → A) e abertura automática de conversa/chamado',
+        where: 'Celular B + tela Atendimento / Chat em https://teste.altdesk.com.br',
+        pre: 'Celular A conectado; atendente logado com a tela de Chat aberta.',
+        steps: [
+          'Pelo Celular B, envie para o Número A a mensagem: "Olá, teste de texto inicial pela AltAPI".',
+          'Observe a caixa de entrada no AltDesk sem recarregar a página.'
+        ],
+        expected: [
+          'A conversa aparece instantaneamente na lista lateral (Socket.IO message:new + conversation:updated).',
+          'O nome do remetente (senderName) e o telefone limpo são associados corretamente ao contato.',
+          'Se o tenant cria chamado automático, o chamado é aberto vinculado à conversa.'
+        ]
+      },
+      {
+        id: 'UC-08', phase: 'F2', title: 'Receber imagem com legenda e sticker (URL permanente AltAPI)',
+        where: 'Celular B + Chat no AltDesk',
+        steps: [
+          'Envie uma imagem (.jpg/.png) com a legenda "Foto do erro na tela".',
+          'Envie uma figurinha (sticker) qualquer do WhatsApp.'
+        ],
+        expected: [
+          'A imagem é exibida no balão do cliente junto com a legenda "Foto do erro na tela".',
+          'Ao clicar na imagem ou inspecionar a URL, o link aponta para https://altapi.altdesk.com.br/media/p/<uuid>.<ext> e abre normalmente mesmo após atualizar a página.',
+          'O sticker aparece renderizado como imagem no chat (sem quebrar a conversa).'
+        ]
+      },
+      {
+        id: 'UC-09', phase: 'F2', title: 'Receber áudio / nota de voz e reproduzir no chat',
+        where: 'Celular B + Chat no AltDesk',
+        steps: [
+          'Grave e envie uma nota de voz de ~5 segundos pelo microfone do WhatsApp no Celular B.',
+          'No chat do AltDesk, clique no botão Play do player de áudio.'
+        ],
+        expected: [
+          'A mensagem chega como mídia do tipo audio apontando para /media/p/....',
+          'O áudio toca claramente no navegador sem erro de CORS ou formato inválido.'
+        ]
+      },
+      {
+        id: 'UC-10', phase: 'F2', title: 'Receber vídeo e documento PDF',
+        where: 'Celular B + Chat no AltDesk',
+        steps: [
+          'Envie um vídeo .mp4 curto com legenda "Vídeo do problema".',
+          'Envie um arquivo .pdf (ex.: boleto-teste.pdf).'
+        ],
+        expected: [
+          'O vídeo aparece no chat com player funcional e legenda.',
+          'O documento PDF aparece com o nome do arquivo (boleto-teste.pdf) e abre/baixa ao clicar.'
+        ]
+      },
+      {
+        id: 'UC-11', phase: 'F2', title: 'Ignorar mensagens de grupo e mensagens fromMe: true (enviadas do próprio Celular A)',
+        where: 'Celular A + Celular B + Chat no AltDesk',
+        steps: [
+          'Em um grupo do WhatsApp em que o Celular A participe, peça para o Celular B enviar "Teste em grupo AltAPI".',
+          'Diretamente pelo WhatsApp do Celular A, envie uma mensagem para o Celular B (fromMe: true): "Mensagem enviada direto do aparelho".'
+        ],
+        expected: [
+          'Nenhuma conversa de grupo é criada no AltDesk.',
+          'A mensagem enviada diretamente pelo Celular A (fromMe: true) não aparece duplicada/invertida como mensagem recebida do cliente (na v1, fromMe: true é ignorada pelo AltDesk).'
+        ]
+      },
+      {
+        id: 'UC-12', phase: 'F2', title: 'Idempotência: mesmo messageId reenviado não duplica mensagem',
+        where: 'https://admin-teste.altdesk.com.br → Webhooks (WebhookTesterTab) + Chat no AltDesk',
+        pre: 'Ter um evento message.received capturado no feed (do UC-07) ou usar o botão Simular.',
+        steps: [
+          'No Live Webhook Feed, localize o evento de texto do UC-07 e clique em Reprocessar (mantendo exatamente o mesmo data.messageId).',
+          'Clique em Disparar Webhook.',
+          'Confira a resposta exibida no modal e volte no chat do cliente em teste.altdesk.com.br.'
+        ],
+        expected: [
+          'O endpoint retorna HTTP 200 com {"ok":true,"duplicate":true}.',
+          'A mensagem não é duplicada na conversa do cliente.'
+        ]
+      },
+      {
+        id: 'UC-13', phase: 'F3', title: 'Enviar texto (AltDesk → Celular B) e acompanhar tiques Entregue / Lido',
+        where: 'Chat no AltDesk + Celular B',
+        steps: [
+          'Com o Celular B com a tela bloqueada / WhatsApp fechado (mas online), envie pelo AltDesk: "Olá! Recebemos seu chamado, já estamos analisando.".',
+          'Observe o ícone de tique na mensagem no AltDesk após a entrega no Celular B.',
+          'Abra a conversa no Celular B para marcar como lida e observe novamente o AltDesk.'
+        ],
+        expected: [
+          'A mensagem chega no Celular B em poucos segundos.',
+          'O ícone evolui em tempo real (sem F5) de enviada → Entregue (dois tiques cinza, message.status: delivered) → Lida (dois tiques azuis, message.status: read).'
+        ]
+      },
+      {
+        id: 'UC-14', phase: 'F3', title: 'Enviar resposta citando mensagem (replyTo / inReplyTo)',
+        where: 'Chat no AltDesk + Celular B',
+        steps: [
+          'No chat do AltDesk, utilize a ação de responder/enviar mensagem na conversa após o cliente ter enviado uma mensagem (o backend envia inReplyTo = lastExternalMessageId).',
+          'Confira como a mensagem aparece no WhatsApp do Celular B.'
+        ],
+        expected: [
+          'No Celular B, a resposta aparece com a citação da mensagem anterior vinculada pelo replyTo (quando o fluxo envia inReplyTo).'
+        ]
+      },
+      {
+        id: 'UC-15', phase: 'F3', title: 'Enviar imagem com legenda e documento PDF (/uploads/... → URL absoluta)',
+        where: 'Chat no AltDesk + Celular B',
+        steps: [
+          'Clique no botão de anexo no chat, selecione uma imagem (.png/.jpg), digite a legenda "Segue o comprovante" e envie.',
+          'Envie em seguida um documento .pdf com texto/legenda "Manual em anexo".'
+        ],
+        expected: [
+          'O AltDesk sobe o arquivo em /uploads/... e o AltApiAdapter converte para URL absoluta (https://api-teste.altdesk.com.br/uploads/...) para a AltAPI baixar.',
+          'Tanto a imagem quanto o PDF chegam íntegros no Celular B com legenda e nome de arquivo corretos.'
+        ]
+      },
+      {
+        id: 'UC-16', phase: 'F3', title: 'Enviar áudio e vídeo pelo chat (áudio entregue como nota de voz OGG/Opus)',
+        where: 'Chat no AltDesk + Celular B',
+        steps: [
+          'Grave/envie um áudio pelo chat do AltDesk (ou faça upload de um .mp3/.webm/.ogg).',
+          'Envie um vídeo .mp4 curto pelo anexo do chat.'
+        ],
+        expected: [
+          'A AltAPI converte o áudio para OGG/Opus quando necessário e o Celular B recebe como áudio reproduzível normalmente.',
+          'O vídeo é entregue e reproduz normalmente no Celular B.'
+        ]
+      },
+      {
+        id: 'UC-17', phase: 'F3', title: 'Iniciar conversa ativa e alternar canal (ChangeConnectorModal)',
+        where: 'Chat no AltDesk (https://teste.altdesk.com.br)',
+        steps: [
+          'Inicie uma nova conversa ativa (ou abra uma conversa existente de outro canal/WhatsApp) e envie a primeira mensagem para o Celular B.',
+          'Na conversa aberta, abra a opção Alterar Canal / Provedor (ChangeConnectorModal).'
+        ],
+        expected: [
+          'A conversa ativa é criada e a mensagem chega normalmente no Celular B.',
+          'No ChangeConnectorModal, o conector ALTAPI aparece com o ícone e a cor verde de WhatsApp (não como ícone genérico) e permite alternar quando houver mais de um canal ativo.'
+        ]
+      },
+      {
+        id: 'UC-18', phase: 'F3', title: 'Encerramento de conversa/chamado e reabertura automática ao receber nova msg',
+        where: 'Chat no AltDesk + Celular B',
+        steps: [
+          'Encerre/resolva a conversa e o chamado no AltDesk.',
+          'Pelo Celular B, envie uma nova mensagem: "Oi, voltou a acontecer o erro".'
+        ],
+        expected: [
+          'A conversa é reaberta automaticamente (Status = OPEN) preservando todo o histórico anterior.',
+          'A nova mensagem chega no chat normalmente.'
+        ]
+      },
+      {
+        id: 'UC-19', phase: 'F4', title: 'Enviar botões (POST /messages/buttons) e receber button_reply como texto',
+        where: 'Chamada direta à AltAPI + Chat no AltDesk',
+        pre: 'Pegar token da instância ALTAPI (no ConfigJson ou no retorno da AltAPI) e Número B.',
+        steps: [
+          'Execute o comando curl abaixo via terminal.',
+          'Confira o retorno HTTP (messageId e fallback).',
+          'No Celular B, toque no botão Suporte (ou responda 1 se cair no fallback numerado).',
+          'Confira no chat do AltDesk como a resposta chegou.'
+        ],
+        code: `curl -X POST https://altapi.altdesk.com.br/messages/buttons \\
+  -H "Authorization: Bearer <INSTANCE_TOKEN>" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "to": "<NUMERO_B>",
+    "text": "Como podemos ajudar no teste?",
+    "footer": "AltDesk QA",
+    "buttons": [
+      { "id": "suporte", "text": "Suporte" },
+      { "id": "financeiro", "text": "Financeiro" }
+    ]
+  }'`,
+        expected: [
+          'A AltAPI retorna 200 com messageId (e "fallback": true caso o WhatsApp não renderize botões interativos, enviando texto numerado).',
+          'Ao clicar no botão no Celular B, o webhook message.received com type: "button_reply" é processado pelo AltApiAdapter e aparece na conversa do AltDesk com o texto Suporte.'
+        ]
+      },
+      {
+        id: 'UC-20', phase: 'F4', title: 'Segurança HMAC obrigatória (X-AltApi-Signature ausente ou inválida retorna 401)',
+        where: 'Terminal (contra https://api-teste.altdesk.com.br) + Superadmin Logs de Auditoria',
+        steps: [
+          'Envie um POST sem o header X-AltApi-Signature (primeiro comando abaixo).',
+          'Envie um POST com assinatura errada (X-AltApi-Signature: 0000deadbeef).',
+          'Confira o log de auditoria no Superadmin (ou banco de teste).'
+        ],
+        code: `curl -i -X POST "https://api-teste.altdesk.com.br/api/webhooks/whatsapp/altapi/<CONNECTOR_ID>" \\
+  -H "Content-Type: application/json" \\
+  -d '{"event":"message.received","instanceId":"x","timestamp":1765860000000,"data":{"messageId":"fake1","from":"5511999999999","type":"text","text":"invasao"}}'
+
+curl -i -X POST "https://api-teste.altdesk.com.br/api/webhooks/whatsapp/altapi/<CONNECTOR_ID>" \\
+  -H "Content-Type: application/json" \\
+  -H "X-AltApi-Signature: 0000deadbeef" \\
+  -d '{"event":"message.received","instanceId":"x","timestamp":1765860000000,"data":{"messageId":"fake2","from":"5511999999999","type":"text","text":"invasao"}}'`,
+        expected: [
+          'Ambas as requisições retornam HTTP 401 (Unauthorized: Invalid Signature) — sem nenhum bypass.',
+          'Nenhuma mensagem falsa aparece no chat.',
+          'É registrado o evento WEBHOOK_INVALID_SIGNATURE na tabela de auditoria.'
+        ]
+      },
+      {
+        id: 'UC-21', phase: 'F4', title: 'Simulador de Webhook e Live Feed (WebhookTesterTab no Superadmin)',
+        where: 'https://admin-teste.altdesk.com.br → Webhooks (WebhookTesterTab)',
+        steps: [
+          'Abra a aba de Webhooks no Superadmin.',
+          'Confira o seletor de instâncias no topo (deve listar apenas instâncias ALTAPI).',
+          'Clique em Simular, verifique o JSON padrão no formato AltAPI (event: "message.received", data: { ... }) e clique em Disparar Webhook.',
+          'Envie uma mensagem real do Celular B para o A e observe o Live Webhook Feed.'
+        ],
+        expected: [
+          'Nenhum texto cita "WUZAPI"; o botão exibe Configurar AltAPI e a URL gerada usa /api/webhooks/whatsapp/altapi/<connectorId>.',
+          'O simulador assina o corpo com o WebhookSecret em x-altapi-signature e recebe 200 do backend.',
+          'A mensagem simulada e a mensagem real aparecem tanto no Live Feed quanto no chat do AltDesk.'
+        ]
+      },
+      {
+        id: 'UC-22', phase: 'F5', title: 'Reinício do container api-whatsapp-leo-app-1 (reconexão sem novo QR)',
+        where: 'Terminal SSH na VPS (/opt/api-whatsapp-leo) + Chat no AltDesk',
+        steps: [
+          'Na VPS, reinicie o container da AltAPI com o comando abaixo.',
+          'Aguarde ~15–30 segundos até https://altapi.altdesk.com.br/health voltar a responder 200.',
+          'Sem ler nenhum QR Code novo, envie uma mensagem do Celular B para o Celular A e responda pelo AltDesk.'
+        ],
+        code: 'docker restart api-whatsapp-leo-app-1',
+        expected: [
+          'A sessão do Celular A reconecta automaticamente após o reinício.',
+          'As mensagens entram e saem normalmente sem precisar ler QR Code de novo.'
+        ]
+      },
+      {
+        id: 'UC-23', phase: 'F5', title: 'Desconexão pelo próprio Celular A (instance.status atualiza AltDesk)',
+        where: 'Celular A + https://teste.altdesk.com.br → Integrações → WhatsApp',
+        steps: [
+          'No WhatsApp do Celular A, acesse Aparelhos conectados, toque na sessão conectada e clique em Desconectar.',
+          'Aguarde alguns segundos e confira a tela de Integrações → WhatsApp no AltDesk (e o status no Superadmin).',
+          'Reconecte o Celular A lendo um novo QR Code para prosseguir para o UC-24.'
+        ],
+        expected: [
+          'A AltAPI dispara o webhook instance.status (disconnected) assinado com HMAC.',
+          'O AltDesk atualiza ConfigJson e emite channel:status, trocando a tela do cliente de Conectado e Ativo para Aguardando Leitura do QR Code (exibindo novamente o botão Escanear QR Code).'
+        ]
+      },
+      {
+        id: 'UC-24', phase: 'F5', title: 'Botão Desconectar WhatsApp no AltDesk faz logout real no Celular A',
+        where: 'https://teste.altdesk.com.br → Integrações → WhatsApp + Celular A',
+        pre: 'Celular A conectado pelo UC-23.',
+        steps: [
+          'Na tela do cliente, clique em Desconectar WhatsApp.',
+          'Abra Aparelhos conectados no WhatsApp do Celular A.'
+        ],
+        expected: [
+          'O botão some e o status volta para Aguardando Leitura do QR Code (sem telefone conectado).',
+          'No Celular A, o aparelho desapareceu de "Aparelhos conectados" (logout completo, e não apenas queda temporária).'
+        ]
+      },
+      {
+        id: 'UC-25', phase: 'F5', title: 'Exclusão do conector (cliente ou Superadmin) remove instância da AltAPI',
+        where: 'https://admin-teste.altdesk.com.br → Instâncias → Conectores Ativos + AltAPI (GET /admin/instances)',
+        pre: 'Reconectar rapidamente (ou usar uma instância de teste descartável).',
+        steps: [
+          'No Superadmin, selecione a caixa da instância ALTAPI e clique em 🗑 Excluir (1) (ou teste DELETE /api/settings/whatsapp/instances/:connectorId).',
+          'Confira na AltAPI via terminal com o comando abaixo.'
+        ],
+        code: `curl -s https://altapi.altdesk.com.br/admin/instances \\
+  -H "Authorization: Bearer <ADMIN_TOKEN>"`,
+        expected: [
+          'A instância é marcada como excluída (soft-delete) no AltDesk e some de Conectores Ativos.',
+          'Na AltAPI, o DELETE /admin/instances/:instanceId foi chamado: a instância não aparece mais na listagem da AltAPI e o aparelho foi desconectado no celular.'
+        ]
+      },
+      {
+        id: 'UC-26', phase: 'F6', title: 'IA de atendimento / sugestão da Base de Conhecimento em conversa AltAPI',
+        where: 'https://teste.altdesk.com.br → Chat com conversa vinda da AltAPI',
+        steps: [
+          'Envie uma pergunta do Celular B cuja resposta esteja em um artigo publicado da Base de Conhecimento (UseInAi=1).',
+          'Verifique a sugestão de IA ao atendente / resposta automática da IA no chat.'
+        ],
+        expected: [
+          'A IA gera sugestão/resposta normalmente na conversa de provedor ALTAPI e entrega a resposta no Celular B sem erros.'
+        ]
+      },
+      {
+        id: 'UC-27', phase: 'F6', title: 'Regressão de outros canais (WebChat, E-mail, Zernio e exclusão Zernio)',
+        where: 'https://teste.altdesk.com.br (widget WebChat, aba E-mail e aba Zernio Oficial)',
+        steps: [
+          'Envie uma mensagem pelo widget de WebChat e confira se abre conversa e responde normalmente.',
+          'Confira a listagem e envio/recebimento na aba E-mail.',
+          'Confira a aba Zernio Oficial (se houver instância no teste) e valide que a rota de exclusão não quebrou para ZERNIO.'
+        ],
+        expected: [
+          'WebChat, E-mail e Zernio continuam funcionando sem regressões.'
+        ]
+      },
+      {
+        id: 'UC-28', phase: 'F6', title: 'Limpeza visual (zero referências a WuzAPI ou Lote GTI nas telas)',
+        where: 'Telas Integrações (cliente) e Instâncias / Webhooks (Superadmin)',
+        steps: [
+          'Percorra todas as abas de Integrações no app do cliente e Instâncias / Webhooks no Superadmin.'
+        ],
+        expected: [
+          'Nenhuma tela exibe WUZAPI, GTI, Lote GTI ou Pairing Code.',
+          'Todos os textos de tela estão em português do Brasil, claros para o cliente final.'
+        ]
+      }
+    ];
+
+    function defaultState() {
+      return {
+        meta: {
+          responsavel: '', data: new Date().toISOString().slice(0, 10),
+          numA: '55', numB: '55', tenant: '', connectorId: '', instanceId: '', instanceToken: ''
+        },
+        prereqs: PREREQS.map(() => false),
+        cutover: CUTOVER_CHECKS.map(() => false),
+        ucState: Object.fromEntries(UCS.map((u) => [u.id, {
+          status: 'PENDENTE', phoneWa: '', note: '', checks: u.expected.map(() => false), open: false
+        }])),
+        bugs: []
+      };
+    }
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        const base = defaultState();
+        return {
+          meta: { ...base.meta, ...(parsed.meta || {}) },
+          prereqs: PREREQS.map((_, i) => Boolean(parsed.prereqs?.[i])),
+          cutover: CUTOVER_CHECKS.map((_, i) => Boolean(parsed.cutover?.[i])),
+          ucState: Object.fromEntries(UCS.map((u) => {
+            const saved = parsed.ucState?.[u.id] || {};
+            return [u.id, {
+              status: saved.status || 'PENDENTE',
+              phoneWa: saved.phoneWa || '',
+              note: saved.note || '',
+              checks: u.expected.map((_, i) => Boolean(saved.checks?.[i])),
+              open: Boolean(saved.open)
+            }];
+          })),
+          bugs: Array.isArray(parsed.bugs) ? parsed.bugs : []
+        };
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function persist() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function applyPlaceholders(code) {
+      return code
+        .replace(/<CONNECTOR_ID>/g, state.meta.connectorId || '<CONNECTOR_ID>')
+        .replace(/<NUMERO_B>/g, state.meta.numB || '<NUMERO_B>')
+        .replace(/<INSTANCE_TOKEN>/g, state.meta.instanceToken || '<INSTANCE_TOKEN>');
+    }
+
+    function initMetaInputs() {
+      for (const key of Object.keys(state.meta)) {
+        const el = document.getElementById('meta_' + key);
+        if (el) el.value = state.meta[key];
+      }
+    }
+
+    function saveMeta() {
+      for (const key of Object.keys(state.meta)) {
+        const el = document.getElementById('meta_' + key);
+        if (el) state.meta[key] = el.value;
+      }
+      persist();
+      renderCards();
+    }
+
+    function renderCheckList(containerId, items, values, onToggle) {
+      const ul = document.getElementById(containerId);
+      ul.innerHTML = items.map((text, idx) => `
+        <li>
+          <label>
+            <input type="checkbox" ${values[idx] ? 'checked' : ''} onchange="${onToggle}(${idx}, this.checked)" />
+            <span>${esc(text)}</span>
+          </label>
+        </li>
+      `).join('');
+    }
+
+    window.togglePrereq = (idx, checked) => { state.prereqs[idx] = checked; persist(); };
+    window.toggleCutover = (idx, checked) => { state.cutover[idx] = checked; persist(); };
+
+    function updateStats() {
+      const counts = { PASS: 0, FAIL: 0, BLOQUEADO: 0, NA: 0, PENDENTE: 0 };
+      for (const u of UCS) {
+        const st = state.ucState[u.id].status;
+        counts[st === 'N/A' ? 'NA' : st] = (counts[st === 'N/A' ? 'NA' : st] || 0) + 1;
+      }
+      const done = counts.PASS + counts.NA;
+      const pct = Math.round((done / UCS.length) * 100);
+      document.getElementById('progressFill').style.width = pct + '%';
+
+      document.getElementById('statChips').innerHTML = `
+        <span class="chip PASS">✅ PASS: ${counts.PASS}</span>
+        <span class="chip FAIL">❌ FAIL: ${counts.FAIL}</span>
+        <span class="chip BLOQUEADO">⚠️ BLOQUEADO: ${counts.BLOQUEADO}</span>
+        <span class="chip NA">⏭️ N/A: ${counts.NA}</span>
+        <span class="chip PENDENTE">PENDENTE: ${counts.PENDENTE}</span>
+        <span class="muted"><strong>${done}/${UCS.length}</strong> (${pct}%)</span>
+      `;
+
+      document.getElementById('homologSummaryBody').innerHTML = `
+        <tr><td>✅ <strong>PASS</strong></td><td>${counts.PASS}</td></tr>
+        <tr><td>❌ <strong>FAIL</strong></td><td>${counts.FAIL}</td></tr>
+        <tr><td>⚠️ <strong>BLOQUEADO</strong></td><td>${counts.BLOQUEADO}</td></tr>
+        <tr><td>⏭️ <strong>N/A</strong></td><td>${counts.NA}</td></tr>
+        <tr><td>⏳ <strong>PENDENTE</strong></td><td>${counts.PENDENTE}</td></tr>
+        <tr><td><strong>Total</strong></td><td><strong>${UCS.length}</strong></td></tr>
+      `;
+    }
+
+    function statusOptionsHtml(current) {
+      return ['PENDENTE', 'PASS', 'FAIL', 'BLOQUEADO', 'N/A']
+        .map((opt) => `<option value="${opt}" ${current === opt ? 'selected' : ''}>${opt}</option>`)
+        .join('');
+    }
+
+    function getFilteredUcs() {
+      const p = document.getElementById('phaseFilter').value;
+      const s = document.getElementById('statusFilter').value;
+      return UCS.filter((u) => {
+        const st = state.ucState[u.id].status;
+        const statusNorm = st === 'N/A' ? 'NA' : st;
+        if (p !== 'ALL' && u.phase !== p) return false;
+        if (s !== 'ALL' && statusNorm !== s) return false;
+        return true;
+      });
+    }
+
+    function renderSummaryTable() {
+      const list = getFilteredUcs();
+      document.getElementById('summaryTableBody').innerHTML = list.map((u) => {
+        const st = state.ucState[u.id];
+        const cls = st.status === 'N/A' ? 'NA' : st.status;
+        return `
+          <tr>
+            <td><strong>${u.id}</strong></td>
+            <td><span class="phase-badge">${u.phase}</span></td>
+            <td>${esc(u.title)}</td>
+            <td>
+              <select class="status-select ${cls}" onchange="setUcField('${u.id}', 'status', this.value)">
+                ${statusOptionsHtml(st.status)}
+              </select>
+            </td>
+            <td><input style="width:140px;" value="${esc(st.phoneWa)}" placeholder="Android / iOS" oninput="setUcField('${u.id}', 'phoneWa', this.value, true)" /></td>
+            <td><input style="width:200px;" value="${esc(st.note)}" placeholder="Observação" oninput="setUcField('${u.id}', 'note', this.value, true)" /></td>
+            <td><button type="button" class="secondary sm" onclick="jumpToUc('${u.id}')">Abrir</button></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderCards() {
+      const list = getFilteredUcs();
+      let lastPhase = '';
+      const html = list.map((u) => {
+        const st = state.ucState[u.id];
+        const cls = st.status === 'N/A' ? 'NA' : st.status;
+        const checkedCount = st.checks.filter(Boolean).length;
+        const phaseHeader = u.phase !== lastPhase ? `<h3>${esc(PHASE_NAMES[u.phase])}</h3>` : '';
+        lastPhase = u.phase;
+
+        const codeHtml = u.code ? `
+          <div class="code-wrap">
+            <button type="button" class="secondary sm copy-btn" onclick="copyText('code_${u.id}')">Copiar</button>
+            <pre id="code_${u.id}">${esc(applyPlaceholders(u.code))}</pre>
+          </div>
+        ` : '';
+
+        return `
+          ${phaseHeader}
+          <div class="uc-card status-${cls} ${st.open ? 'open' : ''}" id="card_${u.id}">
+            <div class="uc-head" onclick="toggleCard('${u.id}')">
+              <div class="uc-head-left">
+                <span class="phase-badge">${u.phase}</span>
+                <span class="uc-title">${u.id} — ${esc(u.title)}</span>
+                <span class="muted">(${checkedCount}/${u.expected.length} critérios)</span>
+              </div>
+              <div onclick="event.stopPropagation()">
+                <select class="status-select ${cls}" onchange="setUcField('${u.id}', 'status', this.value)">
+                  ${statusOptionsHtml(st.status)}
+                </select>
+              </div>
+            </div>
+            <div class="uc-body">
+              <div class="meta-row"><strong>Onde testar:</strong> ${esc(u.where)}</div>
+              ${u.pre ? `<div class="meta-row"><strong>Pré-condição:</strong> ${esc(u.pre)}</div>` : ''}
+              <div class="meta-row"><strong>Passo a Passo:</strong></div>
+              <ol class="steps">${u.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+              ${codeHtml}
+              <div class="meta-row"><strong>Resultado Esperado:</strong></div>
+              <ul class="check-list">
+                ${u.expected.map((exp, idx) => `
+                  <li>
+                    <label>
+                      <input type="checkbox" ${st.checks[idx] ? 'checked' : ''} onchange="toggleUcCheck('${u.id}', ${idx}, this.checked)" />
+                      <span>${esc(exp)}</span>
+                    </label>
+                  </li>
+                `).join('')}
+              </ul>
+              <div class="grid">
+                <div class="field">
+                  <label>Celular / Versão WA</label>
+                  <input value="${esc(st.phoneWa)}" placeholder="Ex.: Android 14 / WA 2.25" oninput="setUcField('${u.id}', 'phoneWa', this.value, true)" />
+                </div>
+                <div class="field">
+                  <label>Observação</label>
+                  <input value="${esc(st.note)}" placeholder="Notas, evidências ou erro encontrado" oninput="setUcField('${u.id}', 'note', this.value, true)" />
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('ucCardsContainer').innerHTML = html || '<div class="card muted">Nenhum caso de uso encontrado para os filtros selecionados.</div>';
+    }
+
+    window.setUcField = (ucId, field, value, skipRerender = false) => {
+      state.ucState[ucId][field] = value;
+      persist();
+      updateStats();
+      if (!skipRerender) renderAll();
+    };
+
+    window.toggleUcCheck = (ucId, idx, checked) => {
+      state.ucState[ucId].checks[idx] = checked;
+      persist();
+      renderCards();
+    };
+
+    window.toggleCard = (ucId) => {
+      state.ucState[ucId].open = !state.ucState[ucId].open;
+      persist();
+      renderCards();
+    };
+
+    window.toggleAllCards = (open) => {
+      for (const u of UCS) state.ucState[u.id].open = open;
+      persist();
+      renderCards();
+    };
+
+    window.jumpToUc = (ucId) => {
+      state.ucState[ucId].open = true;
+      persist();
+      renderCards();
+      const el = document.getElementById('card_' + ucId);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    function renderBugs() {
+      const tbody = document.getElementById('bugsTableBody');
+      if (!state.bugs.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="muted">Nenhum bug registrado.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = state.bugs.map((b, i) => `
+        <tr>
+          <td><input style="width:82px;" value="${esc(b.uc)}" placeholder="UC-XX" oninput="updateBug(${i}, 'uc', this.value)" /></td>
+          <td><input style="width:100%;" value="${esc(b.desc)}" placeholder="Descrição do problema" oninput="updateBug(${i}, 'desc', this.value)" /></td>
+          <td>
+            <select style="width:100%;" onchange="updateBug(${i}, 'severity', this.value)">
+              ${['Alta', 'Média', 'Baixa'].map((s) => `<option ${b.severity === s ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
+          </td>
+          <td><input style="width:100%;" value="${esc(b.fixStatus)}" placeholder="Aberto / Corrigido" oninput="updateBug(${i}, 'fixStatus', this.value)" /></td>
+          <td><button type="button" class="danger sm" onclick="removeBug(${i})">X</button></td>
+        </tr>
+      `).join('');
+    }
+
+    window.addBugRow = () => {
+      state.bugs.push({ uc: '', desc: '', severity: 'Média', fixStatus: 'Aberto' });
+      persist();
+      renderBugs();
+    };
+    window.updateBug = (idx, field, val) => { state.bugs[idx][field] = val; persist(); };
+    window.removeBug = (idx) => { state.bugs.splice(idx, 1); persist(); renderBugs(); };
+
+    window.copyText = async (elId) => {
+      const text = document.getElementById(elId)?.textContent || '';
+      await navigator.clipboard.writeText(text);
+      showToast('Comando copiado!');
+    };
+
+    window.checkGatewayHealth = async () => {
+      const box = document.getElementById('healthResult');
+      box.textContent = 'Consultando /health...';
+      try {
+        const res = await fetch('/health');
+        const data = await res.json();
+        box.innerHTML = `<span style="color:var(--accent)">HTTP ${res.status}</span> — <code>${esc(JSON.stringify(data))}</code>`;
+      } catch (err) {
+        box.innerHTML = `<span style="color:var(--danger)">Erro ao consultar /health: ${esc(err.message)}</span>`;
+      }
+    };
+
+    function downloadFile(name, content, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    window.exportJson = () => {
+      downloadFile(`relatorio-altapi-${state.meta.data || 'qa'}.json`, JSON.stringify(state, null, 2), 'application/json');
+    };
+
+    window.exportMarkdown = () => {
+      const counts = { PASS: 0, FAIL: 0, BLOQUEADO: 0, 'N/A': 0, PENDENTE: 0 };
+      UCS.forEach((u) => { counts[state.ucState[u.id].status] = (counts[state.ucState[u.id].status] || 0) + 1; });
+
+      const lines = [
+        '# 🧪 Relatório de Testes Manuais: WhatsApp Dedicado (AltAPI v1)',
+        '',
+        `- **Responsável:** ${state.meta.responsavel || '-'}`,
+        `- **Data:** ${state.meta.data || '-'}`,
+        `- **Número A:** ${state.meta.numA || '-'}`,
+        `- **Número B:** ${state.meta.numB || '-'}`,
+        `- **Empresa (Tenant):** ${state.meta.tenant || '-'}`,
+        `- **ConnectorId:** ${state.meta.connectorId || '-'}`,
+        `- **InstanceId:** ${state.meta.instanceId || '-'}`,
+        '',
+        '## Resumo de Execução',
+        `- PASS: ${counts.PASS} | FAIL: ${counts.FAIL} | BLOQUEADO: ${counts.BLOQUEADO} | N/A: ${counts['N/A']} | PENDENTE: ${counts.PENDENTE} (Total: ${UCS.length})`,
+        '',
+        '## Checklist',
+        '| UC | Fase | Descrição | Resultado | Celular / Versão WA | Observação |',
+        '|---|---|---|---|---|---|',
+        ...UCS.map((u) => {
+          const st = state.ucState[u.id];
+          return `| ${u.id} | ${u.phase} | ${u.title} | ${st.status} | ${st.phoneWa || '-'} | ${st.note || '-'} |`;
+        }),
+        '',
+        '## Bugs / Ajustes Encontrados',
+        ...(state.bugs.length
+          ? ['| UC | Descrição | Severidade | Status |', '|---|---|---|---|', ...state.bugs.map((b) => `| ${b.uc} | ${b.desc} | ${b.severity} | ${b.fixStatus} |`)]
+          : ['Nenhum bug registrado.'])
+      ];
+      downloadFile(`relatorio-altapi-${state.meta.data || 'qa'}.md`, lines.join('\n'), 'text/markdown');
+    };
+
+    window.resetAllProgress = () => {
+      if (!confirm('Limpar todo o progresso salvo neste navegador?')) return;
+      state = defaultState();
+      persist();
+      initMetaInputs();
+      renderAll();
+      showToast('Progresso limpo.');
+    };
+
+    function renderAll() {
+      renderCheckList('prereqList', PREREQS, state.prereqs, 'togglePrereq');
+      renderCheckList('cutoverList', CUTOVER_CHECKS, state.cutover, 'toggleCutover');
+      updateStats();
+      renderSummaryTable();
+      renderCards();
+      renderBugs();
+    }
+
+    initMetaInputs();
+    renderAll();
+  </script>
+</body>
+</html>

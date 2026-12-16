@@ -30,12 +30,15 @@ export function createLabRouter(params: {
   const recentEvents: LabCapturedEvent[] = [];
 
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
-  const candidateHtmlPaths = [
-    path.join(__dirname, 'public', 'index.html'),
-    path.join(process.cwd(), 'src', 'lab', 'public', 'index.html'),
-    path.join(process.cwd(), 'dist', 'lab', 'public', 'index.html'),
-  ];
-  const htmlPath = candidateHtmlPaths.find((p) => fs.existsSync(p));
+  const resolveLabHtml = (fileName: string) =>
+    [
+      path.join(__dirname, 'public', fileName),
+      path.join(process.cwd(), 'src', 'lab', 'public', fileName),
+      path.join(process.cwd(), 'dist', 'lab', 'public', fileName),
+    ].find((p) => fs.existsSync(p));
+
+  const htmlPath = resolveLabHtml('index.html');
+  const altdeskTestsHtmlPath = resolveLabHtml('altdesk-tests.html');
 
   // GET /lab -> página HTML interna (chamadas de dados exigem Admin-Token)
   router.get('/', (_req, res) => {
@@ -44,6 +47,15 @@ export function createLabRouter(params: {
       return;
     }
     res.sendFile(htmlPath);
+  });
+
+  // GET /lab/altdesk-tests -> roteiro separado de testes manuais AltDesk (UC-01 a UC-28)
+  router.get('/altdesk-tests', (_req, res) => {
+    if (!altdeskTestsHtmlPath) {
+      res.status(500).send('Página de testes AltDesk não encontrada');
+      return;
+    }
+    res.sendFile(altdeskTestsHtmlPath);
   });
 
   // POST /lab/webhook-receiver -> receptor de webhooks para testes locais/UI
