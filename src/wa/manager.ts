@@ -93,6 +93,23 @@ export function extractDigitsFromJid(jid: string | null | undefined): string | n
   return digits || null;
 }
 
+export function unwrapMessage(raw?: proto.IMessage | null): proto.IMessage | null {
+  let current = raw ?? null;
+  for (let i = 0; i < 6 && current; i++) {
+    const next =
+      current.ephemeralMessage?.message ??
+      current.viewOnceMessage?.message ??
+      current.viewOnceMessageV2?.message ??
+      current.viewOnceMessageV2Extension?.message ??
+      current.documentWithCaptionMessage?.message ??
+      current.editedMessage?.message ??
+      null;
+    if (!next) break;
+    current = next;
+  }
+  return current;
+}
+
 export class InstanceManager extends EventEmitter {
   private readonly instances = new Map<string, ManagedSocketState>();
   private readonly baileysLogger = pino({ level: 'silent' });
@@ -729,7 +746,10 @@ export class InstanceManager extends EventEmitter {
       participantAlt?: string;
     };
     const chatId = key.remoteJid ?? '';
-    const isGroup = chatId.endsWith('@g.us');
+    const chatDigits = extractDigitsFromJid(chatId) ?? '';
+    const isGroup =
+      chatId.endsWith('@g.us') ||
+      (/^120363\d{10,}$/.test(chatDigits) && !chatId.endsWith('@s.whatsapp.net'));
 
     if (isGroup) {
       const participantJid = key.participantAlt ?? key.participant ?? '';
@@ -773,8 +793,12 @@ export class InstanceManager extends EventEmitter {
 
       try {
         const { phone, chatId, isGroup } = await this.resolvePhoneFromMessage(sock, msg);
+        if (isAltApi && isGroup) continue;
+
         const waMessageId = msg.key.id ?? '';
-        const m = msg.message;
+        const m = unwrapMessage(msg.message);
+        if (!m) continue;
+        const unwrappedMsg = m === msg.message ? msg : ({ ...msg, message: m } as WAMessage);
 
         let type = 'unsupported';
         let text: string | null = null;
@@ -827,7 +851,7 @@ export class InstanceManager extends EventEmitter {
         } else if (m.imageMessage) {
           type = 'image';
           text = m.imageMessage.caption ?? null;
-          const saved = await this.downloadAndSaveMedia(instanceId, msg, m.imageMessage.mimetype, null, isAltApi);
+          const saved = await this.downloadAndSaveMedia(instanceId, unwrappedMsg, m.imageMessage.mimetype, null, isAltApi);
           if (saved) {
             mediaId = saved.mediaId;
             mediaPath = saved.filePath;
@@ -837,7 +861,7 @@ export class InstanceManager extends EventEmitter {
           }
         } else if (m.audioMessage) {
           type = 'audio';
-          const saved = await this.downloadAndSaveMedia(instanceId, msg, m.audioMessage.mimetype, null, isAltApi);
+          const saved = await this.downloadAndSaveMedia(instanceId, unwrappedMsg, m.audioMessage.mimetype, null, isAltApi);
           if (saved) {
             mediaId = saved.mediaId;
             mediaPath = saved.filePath;
@@ -848,7 +872,7 @@ export class InstanceManager extends EventEmitter {
         } else if (m.videoMessage) {
           type = 'video';
           text = m.videoMessage.caption ?? null;
-          const saved = await this.downloadAndSaveMedia(instanceId, msg, m.videoMessage.mimetype, null, isAltApi);
+          const saved = await this.downloadAndSaveMedia(instanceId, unwrappedMsg, m.videoMessage.mimetype, null, isAltApi);
           if (saved) {
             mediaId = saved.mediaId;
             mediaPath = saved.filePath;
@@ -861,7 +885,7 @@ export class InstanceManager extends EventEmitter {
           text = m.documentMessage.caption ?? null;
           const saved = await this.downloadAndSaveMedia(
             instanceId,
-            msg,
+            unwrappedMsg,
             m.documentMessage.mimetype,
             m.documentMessage.fileName,
             isAltApi
@@ -875,7 +899,7 @@ export class InstanceManager extends EventEmitter {
           }
         } else if (m.stickerMessage) {
           type = 'sticker';
-          const saved = await this.downloadAndSaveMedia(instanceId, msg, m.stickerMessage.mimetype, null, isAltApi);
+          const saved = await this.downloadAndSaveMedia(instanceId, unwrappedMsg, m.stickerMessage.mimetype, null, isAltApi);
           if (saved) {
             mediaId = saved.mediaId;
             mediaPath = saved.filePath;
@@ -892,10 +916,17 @@ export class InstanceManager extends EventEmitter {
           text = m.reactionMessage.text ?? null;
         }
 
+        if (type === 'unsupported' && !text && !mediaPayload) {
+          continue;
+        }
+
         const quotedId =
           m.extendedTextMessage?.contextInfo?.stanzaId ??
           m.imageMessage?.contextInfo?.stanzaId ??
+          m.videoMessage?.contextInfo?.stanzaId ??
+          m.audioMessage?.contextInfo?.stanzaId ??
           m.documentMessage?.contextInfo?.stanzaId ??
+          m.stickerMessage?.contextInfo?.stanzaId ??
           null;
 
         await this.repo.recordInboundMessage({
