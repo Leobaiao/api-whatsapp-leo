@@ -24,6 +24,8 @@ async function serveMediaById(repo: GatewayRepository, fileId: string, res: Resp
     return;
   }
 
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.setHeader('Access-Control-Allow-Origin', '*');
   if (media.media_mime) {
     res.setHeader('Content-Type', media.media_mime);
   }
