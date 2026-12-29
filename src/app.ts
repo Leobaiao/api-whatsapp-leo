@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { MultiWorkerCoordinator } from './cluster/coordinator.js';
@@ -57,6 +60,7 @@ export function createApp(deps: {
     createCampaignsAdminRouter({
       repo: deps.repo,
       campaignJob: deps.campaignJob,
+      queueCoordinator: deps.queueCoordinator,
     })
   );
 
@@ -105,6 +109,16 @@ export function createApp(deps: {
       queueCoordinator: deps.queueCoordinator,
     })
   );
+
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const uiPublicDir = [
+    path.join(__dirname, 'ui', 'public'),
+    path.join(process.cwd(), 'src', 'ui', 'public'),
+    path.join(process.cwd(), 'dist', 'ui', 'public'),
+  ].find((p) => fs.existsSync(p));
+  if (uiPublicDir) {
+    app.use('/ui', express.static(uiPublicDir));
+  }
 
   app.use('/media', createMediaRouter(deps.repo));
   app.use('/campaigns', createCampaignUiRouter());

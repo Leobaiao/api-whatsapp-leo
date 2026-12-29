@@ -1079,6 +1079,8 @@ export class GatewayRepository {
     row: CampaignRecord & {
       instance_name: string | null;
       instance_status: InstanceStatus | null;
+      instance_first_connected_at: Date | null;
+      instance_last_error: string | null;
       total_count: string;
       pending_count: string;
       queued_count: string;
@@ -1127,6 +1129,8 @@ export class GatewayRepository {
       updated_at: row.updated_at,
       instance_name: row.instance_name,
       instance_status: row.instance_status,
+      instance_first_connected_at: row.instance_first_connected_at,
+      instance_last_error: row.instance_last_error,
       counts,
     };
   }
@@ -1136,6 +1140,8 @@ export class GatewayRepository {
       c.*,
       i.name AS instance_name,
       i.status AS instance_status,
+      i.first_connected_at AS instance_first_connected_at,
+      i.last_error AS instance_last_error,
       COUNT(r.id)::text AS total_count,
       COUNT(r.id) FILTER (WHERE r.status = 'PENDING')::text AS pending_count,
       COUNT(r.id) FILTER (WHERE r.status = 'QUEUED')::text AS queued_count,
@@ -1153,7 +1159,7 @@ export class GatewayRepository {
   async listCampaigns(): Promise<CampaignWithStats[]> {
     const { rows } = await this.pool.query(
       `${this.campaignStatsSelect}
-       GROUP BY c.id, i.name, i.status
+       GROUP BY c.id, i.name, i.status, i.first_connected_at, i.last_error
        ORDER BY c.created_at DESC
        LIMIT 100`
     );
@@ -1164,7 +1170,7 @@ export class GatewayRepository {
     const { rows } = await this.pool.query(
       `${this.campaignStatsSelect}
        WHERE c.id = $1
-       GROUP BY c.id, i.name, i.status`,
+       GROUP BY c.id, i.name, i.status, i.first_connected_at, i.last_error`,
       [id]
     );
     return rows[0] ? this.mapCampaignRow(rows[0]) : null;

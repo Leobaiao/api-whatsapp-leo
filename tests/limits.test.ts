@@ -70,6 +70,9 @@ describe('limites anti-banimento (D5 / §8)', () => {
     expect(minBlock.blocked).toBe(true);
     expect(minBlock.limitName).toBe('perMinute');
     expect(minBlock.resumeAt).toBeInstanceOf(Date);
+    expect(minBlock.cap).toBe(5);
+    expect(minBlock.current).toBe(5);
+    expect(minBlock.warmupFactor).toBeCloseTo(0.2);
 
     // No 1º dia (20% de 50 = 10 novas conversas), 10ª conversa nova bloqueia apenas se isNewChat=true
     const newChatBlocked = evaluateThrottle({
@@ -84,6 +87,9 @@ describe('limites anti-banimento (D5 / §8)', () => {
     });
     expect(newChatBlocked.blocked).toBe(true);
     expect(newChatBlocked.limitName).toBe('newChatsPerDay');
+    expect(newChatBlocked.cap).toBe(10);
+    expect(newChatBlocked.current).toBe(10);
+    expect(newChatBlocked.warmupFactor).toBeCloseTo(0.2);
 
     const existingChatAllowed = evaluateThrottle({
       limits,

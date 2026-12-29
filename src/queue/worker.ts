@@ -23,9 +23,19 @@ export interface JobCompletionEvent {
   error?: string;
 }
 
+export interface InstanceThrottleState {
+  limitName: 'perMinute' | 'perHour' | 'perDay' | 'newChatsPerDay';
+  resumeAt: string;
+  warmupFactor: number;
+  cap: number;
+  current: number;
+  updatedAt: string;
+}
+
 export class InstanceQueueWorker {
   private running = false;
   private lastThrottleKey: string | null = null;
+  private throttleState: InstanceThrottleState | null = null;
 
   constructor(
     private readonly instanceId: string,
@@ -34,6 +44,10 @@ export class InstanceQueueWorker {
     private readonly emitWebhook: WebhookEmitFn,
     private readonly onJobDone?: (evt: JobCompletionEvent) => void
   ) {}
+
+  getThrottleState(): InstanceThrottleState | null {
+    return this.throttleState;
+  }
 
   start(): void {
     if (this.running) return;
@@ -51,6 +65,7 @@ export class InstanceQueueWorker {
         const instance = await this.repo.getInstanceById(this.instanceId);
         if (!instance || instance.status !== 'CONNECTED') {
           this.lastThrottleKey = null;
+          this.throttleState = null;
           await sleep(1500);
           continue;
         }
@@ -69,6 +84,7 @@ export class InstanceQueueWorker {
         const nextPhone = await this.repo.peekNextJobPhone(this.instanceId);
         if (!nextPhone) {
           this.lastThrottleKey = null;
+          this.throttleState = null;
           await sleep(400);
           continue;
         }
@@ -94,6 +110,14 @@ export class InstanceQueueWorker {
         });
 
         if (throttle.blocked && throttle.resumeAt && throttle.limitName) {
+          this.throttleState = {
+            limitName: throttle.limitName,
+            resumeAt: throttle.resumeAt.toISOString(),
+            warmupFactor: throttle.warmupFactor ?? 1,
+            cap: throttle.cap ?? 0,
+            current: throttle.current ?? 0,
+            updatedAt: now.toISOString(),
+          };
           const key = `${throttle.limitName}:${Math.floor(throttle.resumeAt.getTime() / 10000)}`;
           if (this.lastThrottleKey !== key) {
             this.lastThrottleKey = key;
@@ -108,6 +132,7 @@ export class InstanceQueueWorker {
         }
 
         this.lastThrottleKey = null;
+        this.throttleState = null;
 
         // 3. Pop FIFO atômico
         const job = await this.repo.popNextJob(this.instanceId);
@@ -231,6 +256,10 @@ export class QueueCoordinator extends EventEmitter {
     );
     this.workers.set(instanceId, worker);
     worker.start();
+  }
+
+  getThrottleState(instanceId: string): InstanceThrottleState | null {
+    return this.workers.get(instanceId)?.getThrottleState() ?? null;
   }
 
   waitForJob(jobId: string, timeoutMs = 25_000): Promise<JobCompletionEvent> {

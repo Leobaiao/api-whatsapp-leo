@@ -221,5 +221,7 @@ export interface CampaignCounts {
 export interface CampaignWithStats extends CampaignRecord {
   instance_name: string | null;
   instance_status: InstanceStatus | null;
+  instance_first_connected_at: Date | null;
+  instance_last_error: string | null;
   counts: CampaignCounts;
 }

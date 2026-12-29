@@ -4,234 +4,204 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WhatsApp Gateway — Lab</title>
-  <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #10b981;
-      --danger: #ef4444;
-      --warn: #f59e0b;
-      --info: #3b82f6;
-    }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
-    header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 20px; }
-    h1 { margin: 0; font-size: 1.3rem; }
-    .auth-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    input, select, textarea, button {
-      background: #0b1220; color: var(--text); border: 1px solid var(--border);
-      border-radius: 6px; padding: 8px 10px; font-size: 0.9rem;
-    }
-    button { background: var(--info); border: none; cursor: pointer; font-weight: 600; }
-    button.secondary { background: var(--card); border: 1px solid var(--border); }
-    button.danger { background: var(--danger); }
-    button.success { background: var(--accent); color: #052e16; }
-    button.warn { background: var(--warn); color: #1c1917; }
-    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
-    .tab-btn { background: var(--card); color: var(--muted); border: 1px solid var(--border); }
-    .tab-btn.active { background: var(--info); color: #fff; border-color: var(--info); }
-    .panel { display: none; }
-    .panel.active { display: block; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
-    .badge.ok { background: #064e3b; color: #6ee7b7; }
-    .badge.bad { background: #7f1d1d; color: #fca5a5; }
-    .badge.warn { background: #78350f; color: #fcd34d; }
-    .badge.neutral { background: #334155; color: #cbd5e1; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
-    pre { background: #090e1a; padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 0.8rem; margin: 6px 0 0; }
-    .row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
-    .row > * { flex: 1; min-width: 180px; }
-    #qrModal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none; align-items: center; justify-content: center; z-index: 50; }
-    #qrModal.open { display: flex; }
-    .modal-box { background: var(--card); padding: 20px; border-radius: 12px; text-align: center; max-width: 360px; width: 90%; }
-  </style>
+  <link rel="stylesheet" href="/ui/app.css" />
+  <script src="/ui/app.js"></script>
 </head>
 <body>
-  <header>
-    <div>
-      <h1>WhatsApp Gateway — Lab</h1>
-      <small style="color:var(--muted)">Receptor Webhook: <code id="receiverUrl"></code></small>
-    </div>
-    <div class="auth-bar">
-      <a href="/campaigns"><button type="button" class="secondary">Campanhas</button></a>
-      <a href="/lab/altdesk-tests"><button type="button" class="secondary">Roteiro AltDesk (28 UCs)</button></a>
-      <input id="adminToken" type="password" placeholder="Admin-Token" />
-      <input id="clientToken" type="password" placeholder="Client-Token (para Enviar)" />
-      <button onclick="saveTokens()">Conectar</button>
-    </div>
-  </header>
+  <div class="app-shell">
+    <div id="topbarMount"></div>
 
-  <div class="tabs">
-    <button class="tab-btn active" onclick="switchTab('events', this)">Eventos ao vivo</button>
-    <button class="tab-btn" onclick="switchTab('instances', this)">Instâncias</button>
-    <button class="tab-btn" onclick="switchTab('send', this)">Enviar</button>
-    <button class="tab-btn" onclick="switchTab('ucs', this)">Casos de uso</button>
-    <button class="tab-btn" onclick="switchTab('health', this)">Saúde</button>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn active" onclick="switchTab('instances', this)">Instâncias</button>
+      <button type="button" class="tab-btn" onclick="switchTab('events', this)">Eventos ao vivo</button>
+      <button type="button" class="tab-btn" onclick="switchTab('send', this)">Enviar</button>
+      <button type="button" class="tab-btn" onclick="switchTab('ucs', this)">Casos de uso</button>
+      <button type="button" class="tab-btn" onclick="switchTab('health', this)">Saúde</button>
+    </div>
+
+    <!-- ABA 1: INSTÂNCIAS (padrão) -->
+    <section id="tab-instances" class="panel active">
+      <div class="card">
+        <strong>Nova Instância</strong>
+        <div class="row" style="margin-top:10px;">
+          <input id="newInstName" placeholder="Nome (ex: Teste A)" />
+          <input id="newInstWebhook" placeholder="Webhook URL (vazio = receptor do /lab)" />
+          <button type="button" class="success" onclick="createInstance()">Criar Instância</button>
+        </div>
+        <div id="createdNotice" style="display:none;margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <strong>Instâncias</strong>
+          <button type="button" class="secondary sm" onclick="loadInstances()">Atualizar</button>
+        </div>
+
+        <div class="instances-desktop table-wrap">
+          <table>
+            <thead>
+              <tr><th>Nome / ID</th><th>Estado / Limites</th><th>Telefone</th><th>Fila / Hoje</th><th>Botões</th><th>Ações</th></tr>
+            </thead>
+            <tbody id="instancesBody"></tbody>
+          </table>
+        </div>
+
+        <div class="inst-cards" id="instancesCards"></div>
+      </div>
+    </section>
+
+    <!-- ABA 2: EVENTOS AO VIVO -->
+    <section id="tab-events" class="panel">
+      <div class="card">
+        <div class="card-header">
+          <strong>Eventos recebidos em tempo real</strong>
+          <button type="button" class="secondary sm" onclick="clearEvents()">Limpar lista</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Hora</th><th>Evento</th><th>Assinatura HMAC</th><th>Resumo / JSON</th></tr>
+            </thead>
+            <tbody id="eventsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 3: ENVIAR -->
+    <section id="tab-send" class="panel">
+      <div class="card">
+        <strong>Enviar Mensagem de Teste (Fases 1 e 2)</strong>
+        <div class="field" style="margin-top:12px;">
+          <label for="clientToken">Client-Token <span class="muted">(exigido apenas aqui para chamadas <code>/instances/:id/token/:token/send-*</code>)</span></label>
+          <input id="clientToken" type="password" autocomplete="off" placeholder="CLIENT_TOKEN deste ambiente" oninput="saveClientToken()" />
+        </div>
+        <div class="row">
+          <select id="sendInstanceId"></select>
+          <input id="sendInstanceToken" placeholder="Token da instância (salvo auto se criada aqui)" />
+        </div>
+        <div class="row">
+          <input id="sendPhone" placeholder="Telefone destino (ex: 5511999999999)" />
+          <select id="sendType" onchange="toggleSendFields()">
+            <option value="text">Texto (send-text)</option>
+            <option value="image">Imagem (send-image)</option>
+            <option value="document">Documento (send-document)</option>
+            <option value="audio">Áudio PTT/MP3 (send-audio)</option>
+            <option value="video">Vídeo (send-video)</option>
+            <option value="location">Localização (send-location)</option>
+            <option value="contact">Contato (send-contact)</option>
+            <option value="reaction">Reação (send-reaction)</option>
+            <option value="button_list">Botões de resposta (send-button-list)</option>
+            <option value="button_actions">Botões de ação (send-button-actions)</option>
+            <option value="option_list">Lista de opções (send-option-list)</option>
+          </select>
+          <select id="sendFallback">
+            <option value="auto">Plano B: auto</option>
+            <option value="always">Plano B: always (sempre)</option>
+            <option value="never">Plano B: never (nunca)</option>
+          </select>
+        </div>
+        <div class="row">
+          <textarea id="sendMessage" rows="3" placeholder="Texto da mensagem / legenda"></textarea>
+        </div>
+        <div class="row" id="mediaUrlRow" style="display:none;">
+          <input id="sendMediaUrl" placeholder="URL pública ou base64 da mídia" />
+          <input id="sendFileName" placeholder="Nome do arquivo (ex: teste.pdf)" style="display:none;" />
+          <label id="pttWrap" class="remember-label" style="display:none; flex:0 0 180px;">
+            <input id="sendPtt" type="checkbox" checked /> Áudio gravado (PTT)
+          </label>
+        </div>
+        <div class="row" id="extraJsonRow" style="display:none;">
+          <textarea id="sendExtraJson" rows="4" placeholder="JSON específico (botões / lista / localização / contato / reação)"></textarea>
+        </div>
+        <button type="button" class="success" onclick="sendTestMessage()">Enfileirar Envio</button>
+        <pre id="sendOutput" style="display:none;"></pre>
+      </div>
+    </section>
+
+    <!-- ABA 4: CASOS DE USO -->
+    <section id="tab-ucs" class="panel">
+      <div class="card">
+        <div class="card-header">
+          <strong>Checklist de Casos de Uso (UC-01 a UC-23)</strong>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="ucTargetPhone" placeholder="Número B de teste (55119...)" style="min-width:190px;" />
+            <button type="button" class="secondary sm" onclick="downloadReport('md')">Baixar Relatório (.md)</button>
+            <button type="button" class="secondary sm" onclick="downloadReport('json')">Baixar JSON</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>UC</th><th>Fase</th><th>Descrição</th><th>Resultado</th><th>Celular / Versão WA</th><th>Observação</th><th>Ação</th></tr>
+            </thead>
+            <tbody id="ucsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 5: SAÚDE -->
+    <section id="tab-health" class="panel">
+      <div class="card">
+        <div class="card-header">
+          <strong>Saúde e Métricas por Instância</strong>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="warn sm" onclick="runDailyRobot()">Executar Robô Diário</button>
+            <button type="button" class="secondary sm" onclick="loadHealth()">Atualizar</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Instância</th><th>Status</th><th>Enviadas</th><th>Entregues</th><th>Lidas</th><th>Falhas</th><th>Fila</th><th>Erro (últ. 50)</th></tr>
+            </thead>
+            <tbody id="healthBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <strong style="display:block;margin-bottom:10px;">Histórico do Robô Diário (UC-03, UC-11, UC-12, UC-14, UC-15)</strong>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Data</th><th>UC-03</th><th>UC-11</th><th>UC-12</th><th>UC-14</th><th>UC-15</th><th>Botões Falharam?</th><th>Alerta?</th></tr>
+            </thead>
+            <tbody id="robotBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </div>
 
-  <!-- ABA 1: EVENTOS AO VIVO -->
-  <section id="tab-events" class="panel active">
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <strong>Eventos recebidos em tempo real</strong>
-        <button class="secondary" onclick="clearEvents()">Limpar lista</button>
-      </div>
-      <table>
-        <thead>
-          <tr><th>Hora</th><th>Evento</th><th>Assinatura HMAC</th><th>Resumo / JSON</th></tr>
-        </thead>
-        <tbody id="eventsBody"></tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- ABA 2: INSTÂNCIAS -->
-  <section id="tab-instances" class="panel">
-    <div class="card">
-      <strong>Nova Instância</strong>
-      <div class="row" style="margin-top:10px;">
-        <input id="newInstName" placeholder="Nome (ex: Teste A)" />
-        <input id="newInstWebhook" placeholder="Webhook URL (vazio = receptor do /lab)" />
-        <button class="success" onclick="createInstance()">Criar Instância</button>
-      </div>
-      <div id="createdNotice" style="display:none;margin-top:8px;"></div>
-    </div>
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <strong>Instâncias</strong>
-        <button class="secondary" onclick="loadInstances()">Atualizar</button>
-      </div>
-      <table>
-        <thead>
-          <tr><th>Nome / ID</th><th>Estado</th><th>Telefone</th><th>Fila / Hoje</th><th>Botões</th><th>Ações</th></tr>
-        </thead>
-        <tbody id="instancesBody"></tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- ABA 3: ENVIAR -->
-  <section id="tab-send" class="panel">
-    <div class="card">
-      <strong>Enviar Mensagem de Teste (Fases 1 e 2)</strong>
-      <div class="row" style="margin-top:10px;">
-        <select id="sendInstanceId"></select>
-        <input id="sendInstanceToken" placeholder="Token da instância (salvo auto se criada aqui)" />
-      </div>
-      <div class="row">
-        <input id="sendPhone" placeholder="Telefone destino (ex: 5511999999999)" />
-        <select id="sendType" onchange="toggleSendFields()">
-          <option value="text">Texto (send-text)</option>
-          <option value="image">Imagem (send-image)</option>
-          <option value="document">Documento (send-document)</option>
-          <option value="audio">Áudio PTT/MP3 (send-audio)</option>
-          <option value="video">Vídeo (send-video)</option>
-          <option value="location">Localização (send-location)</option>
-          <option value="contact">Contato (send-contact)</option>
-          <option value="reaction">Reação (send-reaction)</option>
-          <option value="button_list">Botões de resposta (send-button-list)</option>
-          <option value="button_actions">Botões de ação (send-button-actions)</option>
-          <option value="option_list">Lista de opções (send-option-list)</option>
-        </select>
-        <select id="sendFallback">
-          <option value="auto">Plano B: auto</option>
-          <option value="always">Plano B: always (sempre)</option>
-          <option value="never">Plano B: never (nunca)</option>
-        </select>
-      </div>
-      <div class="row">
-        <textarea id="sendMessage" rows="3" placeholder="Texto da mensagem / legenda"></textarea>
-      </div>
-      <div class="row" id="mediaUrlRow" style="display:none;">
-        <input id="sendMediaUrl" placeholder="URL pública ou base64 da mídia" />
-        <input id="sendFileName" placeholder="Nome do arquivo (ex: teste.pdf)" style="display:none;" />
-        <label id="pttWrap" style="display:none;align-items:center;gap:6px;flex:0 0 180px;">
-          <input id="sendPtt" type="checkbox" checked style="width:auto;" /> Áudio gravado (PTT)
-        </label>
-      </div>
-      <div class="row" id="extraJsonRow" style="display:none;">
-        <textarea id="sendExtraJson" rows="4" placeholder="JSON específico (botões / lista / localização / contato / reação)"></textarea>
-      </div>
-      <button class="success" onclick="sendTestMessage()">Enfileirar Envio</button>
-      <pre id="sendOutput" style="display:none;"></pre>
-    </div>
-  </section>
-
-  <!-- ABA 4: CASOS DE USO -->
-  <section id="tab-ucs" class="panel">
-    <div class="card">
-      <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <strong>Checklist de Casos de Uso (UC-01 a UC-23)</strong>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input id="ucTargetPhone" placeholder="Número B de teste (55119...)" style="width:200px;" />
-          <button class="secondary" onclick="downloadReport('md')">Baixar Relatório (.md)</button>
-          <button class="secondary" onclick="downloadReport('json')">Baixar JSON</button>
-        </div>
-      </div>
-      <table>
-        <thead>
-          <tr><th>UC</th><th>Fase</th><th>Descrição</th><th>Resultado</th><th>Celular / Versão WA</th><th>Observação</th><th>Ação</th></tr>
-        </thead>
-        <tbody id="ucsBody"></tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- ABA 5: SAÚDE -->
-  <section id="tab-health" class="panel">
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <strong>Saúde e Métricas por Instância</strong>
-        <div style="display:flex;gap:8px;">
-          <button class="warn" onclick="runDailyRobot()">Executar Robô Diário</button>
-          <button class="secondary" onclick="loadHealth()">Atualizar</button>
-        </div>
-      </div>
-      <table>
-        <thead>
-          <tr><th>Instância</th><th>Status</th><th>Enviadas</th><th>Entregues</th><th>Lidas</th><th>Falhas</th><th>Fila</th><th>Erro (últ. 50)</th></tr>
-        </thead>
-        <tbody id="healthBody"></tbody>
-      </table>
-    </div>
-    <div class="card">
-      <strong>Histórico do Robô Diário (UC-03, UC-11, UC-12, UC-14, UC-15)</strong>
-      <table>
-        <thead>
-          <tr><th>Data</th><th>UC-03</th><th>UC-11</th><th>UC-12</th><th>UC-14</th><th>UC-15</th><th>Botões Falharam?</th><th>Alerta?</th></tr>
-        </thead>
-        <tbody id="robotBody"></tbody>
-      </table>
-    </div>
-  </section>
-
   <!-- MODAL QR -->
-  <div id="qrModal" onclick="if(event.target===this) closeQrModal()">
-    <div class="modal-box">
-      <h3 style="margin-top:0">Ler QR Code</h3>
-      <img id="qrImg" style="width:260px;height:260px;background:#fff;padding:8px;border-radius:8px;" />
-      <p id="qrStatusText" style="color:var(--muted);font-size:0.85rem;"></p>
-      <button class="secondary" onclick="closeQrModal()">Fechar</button>
+  <div id="qrModal" class="modal-backdrop" onclick="if(event.target===this) closeQrModal()">
+    <div class="modal-box compact">
+      <h2 style="margin-top:0">Ler QR Code</h2>
+      <img id="qrImg" alt="QR Code para pareamento" style="width:260px;height:260px;max-width:100%;background:#fff;padding:8px;border-radius:10px;border:1px solid var(--border);" />
+      <p id="qrStatusText" class="muted"></p>
+      <button type="button" class="secondary" onclick="closeQrModal()">Fechar</button>
     </div>
   </div>
 
   <script>
+    const { esc, showToast, apiFetch, formatThrottleNotice } = window.GatewayUI;
     const receiverUrl = `${location.origin}/lab/webhook-receiver`;
-    document.getElementById('receiverUrl').textContent = receiverUrl;
 
-    const adminInput = document.getElementById('adminToken');
+    window.GatewayUI.mountTopbar({
+      activePage: 'lab',
+      title: 'WhatsApp Gateway — Lab',
+      subtitleHtml: `Receptor Webhook: <code id="receiverUrl">${esc(receiverUrl)}</code>`,
+      onConnect: connectLab,
+    });
+
     const clientInput = document.getElementById('clientToken');
-    adminInput.value = sessionStorage.getItem('lab_admin_token') || '';
     clientInput.value = sessionStorage.getItem('lab_client_token') || '';
 
     const instanceTokens = JSON.parse(sessionStorage.getItem('lab_instance_tokens') || '{}');
     const ucState = JSON.parse(localStorage.getItem('lab_uc_checklist') || '{}');
     let streamAbort = null;
+    let qrPollTimer = null;
 
     const UCS = [
       { id: 'UC-01', phase: 1, title: 'Criar instância e conectar por QR', auto: false },
@@ -259,23 +229,21 @@
       { id: 'UC-23', phase: 3, title: 'Migração de cliente do GTI', auto: false },
     ];
 
-    function saveTokens() {
-      sessionStorage.setItem('lab_admin_token', adminInput.value.trim());
+    function saveClientToken() {
       sessionStorage.setItem('lab_client_token', clientInput.value.trim());
+    }
+
+    function connectLab() {
       connectEventStream();
       loadInstances();
       loadHealth();
     }
 
-    function adminHeaders() {
-      return { 'Admin-Token': adminInput.value.trim(), 'Content-Type': 'application/json' };
-    }
-
     function switchTab(id, btn) {
-      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
       document.getElementById(`tab-${id}`).classList.add('active');
-      btn.classList.add('active');
+      if (btn) btn.classList.add('active');
       if (id === 'instances' || id === 'send') loadInstances();
       if (id === 'health') loadHealth();
       if (id === 'ucs') renderUcs();
@@ -283,7 +251,7 @@
 
     async function connectEventStream() {
       if (streamAbort) streamAbort.abort();
-      const token = adminInput.value.trim();
+      const token = window.GatewayUI.getAdminToken();
       if (!token) return;
       streamAbort = new AbortController();
       try {
@@ -291,6 +259,10 @@
           headers: { 'Admin-Token': token },
           signal: streamAbort.signal,
         });
+        if (res.status === 401) {
+          window.GatewayUI.setAuthStatus('invalid');
+          return;
+        }
         if (!res.ok || !res.body) return;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -302,7 +274,7 @@
           const parts = buffer.split('\n\n');
           buffer = parts.pop() || '';
           for (const part of parts) {
-            const line = part.split('\n').find(l => l.startsWith('data: '));
+            const line = part.split('\n').find((l) => l.startsWith('data: '));
             if (!line) continue;
             const msg = JSON.parse(line.slice(6));
             if (msg.type === 'history') {
@@ -316,7 +288,7 @@
       } catch (e) {
         if (e?.name === 'AbortError') return;
       }
-      if (adminInput.value.trim()) {
+      if (window.GatewayUI.getAdminToken()) {
         setTimeout(() => connectEventStream(), 3000);
       }
     }
@@ -331,13 +303,13 @@
           : '<span class="badge neutral">Sem segredo</span>';
       const summary = JSON.stringify(evt.payload).slice(0, 120);
       tr.innerHTML = `
-        <td>${new Date(evt.receivedAt).toLocaleTimeString()}</td>
-        <td><span class="badge neutral">${evt.event}</span></td>
+        <td style="white-space:nowrap;">${new Date(evt.receivedAt).toLocaleTimeString('pt-BR')}</td>
+        <td><span class="badge neutral">${esc(evt.event)}</span></td>
         <td>${sigBadge}</td>
         <td>
           <details>
-            <summary style="cursor:pointer">${summary}</summary>
-            <pre>${JSON.stringify(evt, null, 2)}</pre>
+            <summary style="cursor:pointer">${esc(summary)}</summary>
+            <pre>${esc(JSON.stringify(evt, null, 2))}</pre>
           </details>
         </td>`;
       tbody.prepend(tr);
@@ -347,41 +319,116 @@
       document.getElementById('eventsBody').innerHTML = '';
     }
 
+    function buildWarmupBadge(inst) {
+      const wPct = Math.round((Number(inst.warmupFactor) || 1) * 100);
+      if (wPct < 100) {
+        return `<span class="badge info" title="Aquecimento anti-ban dos 5 primeiros dias">Aquec. ${wPct}%</span>`;
+      }
+      return '';
+    }
+
     async function loadInstances() {
-      if (!adminInput.value.trim()) return;
-      const res = await fetch('/admin/instances', { headers: adminHeaders() });
+      if (!window.GatewayUI.getAdminToken()) return;
+      const res = await apiFetch('/admin/instances');
       if (!res.ok) return;
       const data = await res.json();
       const tbody = document.getElementById('instancesBody');
+      const cards = document.getElementById('instancesCards');
       const select = document.getElementById('sendInstanceId');
       const previousSelected = select.value;
       tbody.innerHTML = '';
+      cards.innerHTML = '';
       select.innerHTML = '';
+
+      if (!data.instances.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted">Nenhuma instância cadastrada ainda.</td></tr>';
+        cards.innerHTML = '<div class="muted">Nenhuma instância cadastrada ainda.</div>';
+        return;
+      }
 
       let firstConnectedId = null;
       for (const inst of data.instances) {
         if (!firstConnectedId && inst.status === 'CONNECTED') firstConnectedId = inst.id;
         const badgeCls = inst.status === 'CONNECTED' ? 'ok'
           : (inst.status === 'BANNED' || inst.status === 'LOGGED_OUT') ? 'bad' : 'warn';
+        const warmupBadge = buildWarmupBadge(inst);
+        const notice = formatThrottleNotice({
+          throttle: inst.throttle,
+          instanceStatus: inst.status === 'CONNECTED' ? 'CONNECTED' : null,
+          warmupFactor: inst.warmupFactor,
+        });
+        const throttleHtml = notice
+          ? `<div class="alert-banner ${notice.level}" style="margin-top:6px; padding:6px 8px; font-size:0.78rem;">${esc(notice.text)}</div>`
+          : '';
+        const errHtml = inst.lastError
+          ? `<div style="color:var(--danger-text); font-size:0.78rem; margin-top:4px;">${esc(inst.lastError)}</div>`
+          : '';
+        const pauseLabel = inst.status === 'PAUSED' ? 'Retomar' : 'Pausar';
+
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td><strong>${inst.name}</strong><br><small style="color:var(--muted)">${inst.id}</small></td>
-          <td><span class="badge ${badgeCls}">${inst.status}</span>${inst.lastError ? `<br><small style="color:#fca5a5">${inst.lastError}</small>` : ''}</td>
-          <td>${inst.phone || '-'}</td>
-          <td>Fila: ${inst.queue} | Hoje: ${inst.sentToday}/${inst.limits?.perDay ?? 1000}</td>
+          <td><strong>${esc(inst.name)}</strong><br><small class="muted">${esc(inst.id)}</small></td>
           <td>
-            <button class="secondary" onclick="toggleButtons('${inst.id}', ${!inst.buttonsEnabled})">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <span class="badge ${badgeCls}">${esc(inst.status)}</span>
+              ${warmupBadge}
+            </div>
+            ${errHtml}
+            ${throttleHtml}
+          </td>
+          <td style="white-space:nowrap;">${esc(inst.phone || '-')}</td>
+          <td style="white-space:nowrap;">Fila: <strong>${inst.queue}</strong><br><small class="muted">Hoje: ${inst.sentToday}/${inst.limits?.perDay ?? 1000}</small></td>
+          <td>
+            <button type="button" class="secondary sm" onclick="toggleButtons('${inst.id}', ${!inst.buttonsEnabled})">
               ${inst.buttonsEnabled ? 'ON (Desligar)' : 'OFF (Ligar)'}
             </button>
           </td>
-          <td style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button onclick="showQr('${inst.id}')">QR</button>
-            <button class="secondary" onclick="requestPairing('${inst.id}')">Código</button>
-            <button class="warn" onclick="pauseOrResume('${inst.id}', '${inst.status}')">${inst.status === 'PAUSED' ? 'Retomar' : 'Pausar'}</button>
-            <button class="secondary" onclick="labAction('${inst.id}','restart')">Reiniciar</button>
-            <button class="danger" onclick="labAction('${inst.id}','disconnect')">Desconectar</button>
+          <td>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="sm" onclick="showQr('${inst.id}')">QR</button>
+              <button type="button" class="secondary sm" onclick="requestPairing('${inst.id}')">Código</button>
+              <button type="button" class="warn sm" onclick="pauseOrResume('${inst.id}', '${inst.status}')">${pauseLabel}</button>
+              <button type="button" class="secondary sm" onclick="labAction('${inst.id}','restart')">Reiniciar</button>
+              <button type="button" class="danger sm" onclick="labAction('${inst.id}','disconnect')">Desconectar</button>
+            </div>
           </td>`;
         tbody.appendChild(tr);
+
+        const card = document.createElement('div');
+        card.className = 'inst-card';
+        card.innerHTML = `
+          <div class="inst-card-head">
+            <div>
+              <strong>${esc(inst.name)}</strong>
+              <div class="muted" style="font-size:0.74rem;word-break:break-all;">${esc(inst.id)}</div>
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+              <span class="badge ${badgeCls}">${esc(inst.status)}</span>
+              ${warmupBadge}
+            </div>
+          </div>
+          <div class="inst-card-meta">
+            <span>Tel: <strong>${esc(inst.phone || '-')}</strong></span>
+            <span>Fila: <strong>${inst.queue}</strong></span>
+            <span>Hoje: <strong>${inst.sentToday}/${inst.limits?.perDay ?? 1000}</strong></span>
+            <span>Botões: <strong>${inst.buttonsEnabled ? 'ON' : 'OFF'}</strong></span>
+          </div>
+          ${errHtml}
+          ${throttleHtml}
+          <div class="inst-card-actions" style="margin-top:8px;">
+            <button type="button" class="sm" style="flex:1;" onclick="showQr('${inst.id}')">QR</button>
+            <button type="button" class="warn sm" style="flex:1;" onclick="pauseOrResume('${inst.id}', '${inst.status}')">${pauseLabel}</button>
+            <details class="action-menu">
+              <summary title="Mais ações">⋯</summary>
+              <div class="menu-pop">
+                <button type="button" class="secondary sm" onclick="requestPairing('${inst.id}')">Código de pareamento</button>
+                <button type="button" class="secondary sm" onclick="toggleButtons('${inst.id}', ${!inst.buttonsEnabled})">Botões: ${inst.buttonsEnabled ? 'Desligar' : 'Ligar'}</button>
+                <button type="button" class="secondary sm" onclick="labAction('${inst.id}','restart')">Reiniciar</button>
+                <button type="button" class="danger sm" onclick="labAction('${inst.id}','disconnect')">Desconectar</button>
+              </div>
+            </details>
+          </div>`;
+        cards.appendChild(card);
 
         const opt = document.createElement('option');
         opt.value = inst.id;
@@ -389,7 +436,7 @@
         select.appendChild(opt);
       }
 
-      if (previousSelected && data.instances.some(i => i.id === previousSelected)) {
+      if (previousSelected && data.instances.some((i) => i.id === previousSelected)) {
         select.value = previousSelected;
       } else if (firstConnectedId) {
         select.value = firstConnectedId;
@@ -406,22 +453,20 @@
     async function createInstance() {
       const name = document.getElementById('newInstName').value.trim() || 'Teste Lab';
       const webhookUrl = document.getElementById('newInstWebhook').value.trim() || receiverUrl;
-      const res = await fetch('/admin/instances', {
+      const res = await apiFetch('/admin/instances', {
         method: 'POST',
-        headers: adminHeaders(),
         body: JSON.stringify({ name, webhookUrl }),
       });
       const data = await res.json();
-      if (!res.ok) return alert('Erro: ' + JSON.stringify(data));
+      if (!res.ok) return showToast('Erro: ' + JSON.stringify(data), true);
       instanceTokens[data.id] = data.token;
       sessionStorage.setItem('lab_instance_tokens', JSON.stringify(instanceTokens));
       const box = document.getElementById('createdNotice');
       box.style.display = 'block';
-      box.innerHTML = `<span class="badge ok">Criada!</span> ID: <code>${data.id}</code> | Token: <code>${data.token}</code>`;
+      box.innerHTML = `<span class="badge ok">Criada!</span> ID: <code>${esc(data.id)}</code> | Token: <code>${esc(data.token)}</code>`;
+      showToast('Instância criada!');
       loadInstances();
     }
-
-    let qrPollTimer = null;
 
     async function showQr(id) {
       closeQrModal();
@@ -430,12 +475,13 @@
       document.getElementById('qrImg').src = '';
 
       const poll = async () => {
-        const res = await fetch(`/lab/instances/${id}/qr`, { headers: adminHeaders() });
+        const res = await apiFetch(`/lab/instances/${id}/qr`);
         if (!res.ok) return;
         const data = await res.json();
         if (data.image) document.getElementById('qrImg').src = data.image;
         document.getElementById('qrStatusText').textContent = `Estado: ${data.status}`;
         if (data.status === 'CONNECTED') {
+          showToast('WhatsApp conectado!');
           closeQrModal();
           loadInstances();
         }
@@ -450,9 +496,8 @@
     async function requestPairing(id) {
       const phone = prompt('Digite o número da instância (DDI+DDD+Número, ex: 5511999999999):');
       if (!phone) return;
-      const res = await fetch(`/lab/instances/${id}/pairing-code`, {
+      const res = await apiFetch(`/lab/instances/${id}/pairing-code`, {
         method: 'POST',
-        headers: adminHeaders(),
         body: JSON.stringify({ phone }),
       });
       const data = await res.json();
@@ -461,9 +506,8 @@
     }
 
     async function toggleButtons(id, enabled) {
-      await fetch(`/admin/instances/${id}`, {
+      await apiFetch(`/admin/instances/${id}`, {
         method: 'PATCH',
-        headers: adminHeaders(),
         body: JSON.stringify({ buttonsEnabled: enabled }),
       });
       loadInstances();
@@ -471,7 +515,7 @@
 
     async function pauseOrResume(id, status) {
       const action = status === 'PAUSED' ? 'resume' : 'pause';
-      await fetch(`/admin/instances/${id}/${action}`, { method: 'POST', headers: adminHeaders(), body: '{}' });
+      await apiFetch(`/admin/instances/${id}/${action}`, { method: 'POST', body: '{}' });
       loadInstances();
     }
 
@@ -484,7 +528,7 @@
     }
 
     async function labAction(id, action) {
-      await fetch(`/lab/instances/${id}/${action}`, { method: 'POST', headers: adminHeaders() });
+      await apiFetch(`/lab/instances/${id}/${action}`, { method: 'POST' });
       loadInstances();
     }
 
@@ -589,7 +633,7 @@
         tr.innerHTML = `
           <td><strong>${uc.id}</strong></td>
           <td>${uc.phase === 0 ? 'Seg.' : 'F' + uc.phase}</td>
-          <td>${uc.title}</td>
+          <td>${esc(uc.title)}</td>
           <td>
             <select onchange="saveUc('${uc.id}','result',this.value)">
               <option value="" ${saved.result === '' ? 'selected' : ''}>-</option>
@@ -597,9 +641,9 @@
               <option value="FAIL" ${saved.result === 'FAIL' ? 'selected' : ''}>❌ Falhou</option>
             </select>
           </td>
-          <td><input value="${saved.device || ''}" placeholder="Android / iOS / Web" onchange="saveUc('${uc.id}','device',this.value)" /></td>
-          <td><input value="${saved.notes || ''}" placeholder="Observação" onchange="saveUc('${uc.id}','notes',this.value)" /></td>
-          <td>${uc.auto ? `<button class="secondary" onclick="runAutoUc('${uc.id}')">Rodar</button>` : '-'}</td>`;
+          <td><input value="${esc(saved.device || '')}" placeholder="Android / iOS / Web" onchange="saveUc('${uc.id}','device',this.value)" /></td>
+          <td><input value="${esc(saved.notes || '')}" placeholder="Observação" onchange="saveUc('${uc.id}','notes',this.value)" /></td>
+          <td>${uc.auto ? `<button type="button" class="secondary sm" onclick="runAutoUc('${uc.id}')">Rodar</button>` : '-'}</td>`;
         tbody.appendChild(tr);
       }
     }
@@ -626,7 +670,7 @@
       }
 
       if (!id || !token || !phone) {
-        return alert('Selecione a instância na aba Enviar, informe o token dela e preencha o Número B acima.');
+        return showToast('Selecione a instância na aba Enviar, informe o token dela e preencha o Número B.', true);
       }
 
       const call = (ep, body) =>
@@ -648,7 +692,7 @@
         saveUc(ucId, 'result', ok ? 'PASS' : 'FAIL');
         saveUc(ucId, 'notes', '20 mensagens enfileiradas; confira intervalo 3-8s no celular B');
       } else if (ucId === 'UC-07') {
-        await fetch(`/admin/instances/${id}`, { method: 'PATCH', headers: adminHeaders(), body: JSON.stringify({ limits: { perMinute: 5 } }) });
+        await apiFetch(`/admin/instances/${id}`, { method: 'PATCH', body: JSON.stringify({ limits: { perMinute: 5 } }) });
         for (let i = 1; i <= 12; i++) await call('send-text', { phone, message: `UC-07 ${i}` });
         saveUc(ucId, 'notes', 'perMinute=5 aplicado e 12 msgs enfileiradas; confira queue.throttled em Eventos');
       } else if (ucId === 'UC-11' || ucId === 'UC-12') {
@@ -679,7 +723,7 @@
         }
         saveUc(ucId, 'notes', '20 msgs para números inexistentes enfileiradas; acompanhe PAUSED em Saúde');
       } else {
-        alert('Use a aba Enviar para este UC com sua mídia/URL específica.');
+        showToast('Use a aba Enviar para este UC com sua mídia/URL específica.');
       }
       renderUcs();
     }
@@ -687,7 +731,7 @@
     function downloadReport(format) {
       let content = '';
       if (format === 'json') {
-        content = JSON.stringify(UCS.map(u => ({ ...u, ...(ucState[u.id] || {}) })), null, 2);
+        content = JSON.stringify(UCS.map((u) => ({ ...u, ...(ucState[u.id] || {}) })), null, 2);
       } else {
         content = '| UC | Fase | Resultado | Celular / versão do WhatsApp | Observação |\n|---|---|---|---|---|\n';
         for (const u of UCS) {
@@ -703,10 +747,10 @@
     }
 
     async function loadHealth() {
-      if (!adminInput.value.trim()) return;
+      if (!window.GatewayUI.getAdminToken()) return;
       const [metricsRes, robotRes] = await Promise.all([
-        fetch('/admin/metrics', { headers: adminHeaders() }),
-        fetch('/admin/daily-tests', { headers: adminHeaders() }),
+        apiFetch('/admin/metrics'),
+        apiFetch('/admin/daily-tests'),
       ]);
       if (metricsRes.ok) {
         const data = await metricsRes.json();
@@ -716,7 +760,7 @@
           const errPct = (m.recentErrorRate * 100).toFixed(1) + '%';
           const tr = document.createElement('tr');
           tr.innerHTML = `
-            <td>${m.name}</td><td>${m.status}</td><td>${m.sent}</td><td>${m.delivered}</td>
+            <td>${esc(m.name)}</td><td><span class="badge neutral">${esc(m.status)}</span></td><td>${m.sent}</td><td>${m.delivered}</td>
             <td>${m.read}</td><td>${m.failed}</td><td>${m.queue}</td><td>${errPct}</td>`;
           tbody.appendChild(tr);
         }
@@ -745,18 +789,16 @@
       const instanceId = document.getElementById('sendInstanceId').value;
       const targetPhone = prompt('Número B de destino para o Robô Diário (55119...):');
       if (!targetPhone) return;
-      const res = await fetch('/admin/daily-tests/run', {
+      const res = await apiFetch('/admin/daily-tests/run', {
         method: 'POST',
-        headers: adminHeaders(),
         body: JSON.stringify({ instanceId, targetPhone }),
       });
       alert(JSON.stringify(await res.json(), null, 2));
       loadHealth();
     }
 
-    if (adminInput.value) {
-      connectEventStream();
-      loadInstances();
+    if (window.GatewayUI.getAdminToken()) {
+      connectLab();
     }
     renderUcs();
   </script>

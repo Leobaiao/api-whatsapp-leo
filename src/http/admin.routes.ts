@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { generateToken, hashToken } from '../db/crypto.js';
 import { GatewayRepository } from '../db/repositories.js';
-import { sanitizeLimits } from '../queue/limits.js';
+import { getWarmupFactor, sanitizeLimits } from '../queue/limits.js';
 import { QueueCoordinator } from '../queue/worker.js';
 import { DailyRobotJob } from '../jobs/daily-robot.js';
 import { WebhookDispatcher } from '../webhooks/dispatcher.js';
@@ -152,6 +152,8 @@ export function createAdminRouter(params: {
           firstConnectedAt: inst.first_connected_at,
           connectedSince: inst.connected_since,
           createdAt: inst.created_at,
+          warmupFactor: getWarmupFactor(inst.first_connected_at),
+          throttle: queueCoordinator.getThrottleState(inst.id),
         })),
       });
     } catch (err) {

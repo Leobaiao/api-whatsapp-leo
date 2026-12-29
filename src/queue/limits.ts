@@ -4,6 +4,9 @@ export interface ThrottleResult {
   blocked: boolean;
   limitName?: 'perMinute' | 'perHour' | 'perDay' | 'newChatsPerDay';
   resumeAt?: Date;
+  warmupFactor?: number;
+  cap?: number;
+  current?: number;
 }
 
 export function sanitizeLimits(input?: Partial<InstanceLimits>): InstanceLimits {
@@ -69,6 +72,9 @@ export function evaluateThrottle(params: {
       blocked: true,
       limitName: 'perMinute',
       resumeAt: new Date(now.getTime() + 60_000),
+      warmupFactor: factor,
+      cap: params.limits.perMinute,
+      current: params.sentLastMinute,
     };
   }
 
@@ -78,6 +84,9 @@ export function evaluateThrottle(params: {
       blocked: true,
       limitName: 'perHour',
       resumeAt: new Date(now.getTime() + 15 * 60_000),
+      warmupFactor: factor,
+      cap: effectivePerHour,
+      current: params.sentLastHour,
     };
   }
 
@@ -87,6 +96,9 @@ export function evaluateThrottle(params: {
       blocked: true,
       limitName: 'perDay',
       resumeAt: nextUtcDayStart(now),
+      warmupFactor: factor,
+      cap: effectivePerDay,
+      current: params.sentToday,
     };
   }
 
@@ -97,6 +109,9 @@ export function evaluateThrottle(params: {
         blocked: true,
         limitName: 'newChatsPerDay',
         resumeAt: nextUtcDayStart(now),
+        warmupFactor: factor,
+        cap: effectiveNewChats,
+        current: params.newChatsToday,
       };
     }
   }

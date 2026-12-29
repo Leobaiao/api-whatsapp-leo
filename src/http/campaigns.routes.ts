@@ -7,7 +7,9 @@ import { z } from 'zod';
 import { normalizeCampaignPhone, renderCampaignTemplate } from '../campaigns/template.js';
 import { GatewayRepository } from '../db/repositories.js';
 import { CampaignDispatcherJob } from '../jobs/campaigns.js';
-import type { CampaignRecipientStatus } from '../types/domain.js';
+import { getWarmupFactor } from '../queue/limits.js';
+import { QueueCoordinator } from '../queue/worker.js';
+import type { CampaignRecipientStatus, CampaignWithStats } from '../types/domain.js';
 import { saveInboundMedia } from '../wa/media.js';
 
 const recipientInputSchema = z.object({
@@ -86,14 +88,21 @@ export function createCampaignUiRouter(): Router {
 export function createCampaignsAdminRouter(params: {
   repo: GatewayRepository;
   campaignJob?: CampaignDispatcherJob;
+  queueCoordinator?: QueueCoordinator;
 }): Router {
-  const { repo, campaignJob } = params;
+  const { repo, campaignJob, queueCoordinator } = params;
   const router = Router();
+
+  const enrichCampaign = (c: CampaignWithStats) => ({
+    ...c,
+    instanceWarmupFactor: getWarmupFactor(c.instance_first_connected_at),
+    instanceThrottle: queueCoordinator?.getThrottleState(c.instance_id) ?? null,
+  });
 
   router.get('/', async (_req, res, next) => {
     try {
       const campaigns = await repo.listCampaigns();
-      res.json({ campaigns });
+      res.json({ campaigns: campaigns.map(enrichCampaign) });
     } catch (err) {
       next(err);
     }
@@ -266,7 +275,7 @@ export function createCampaignsAdminRouter(params: {
           : undefined;
       const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : 200;
       const recipients = await repo.listCampaignRecipients(campaign.id, { status: statusFilter, limit });
-      res.json({ campaign, recipients });
+      res.json({ campaign: enrichCampaign(campaign), recipients });
     } catch (err) {
       next(err);
     }

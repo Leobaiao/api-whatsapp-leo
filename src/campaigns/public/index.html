@@ -4,305 +4,251 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Campanhas em Massa — WhatsApp Gateway</title>
+  <link rel="stylesheet" href="/ui/app.css" />
+  <script src="/ui/app.js"></script>
   <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --card-2: #0b1220;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #10b981;
-      --danger: #ef4444;
-      --warn: #f59e0b;
-      --info: #3b82f6;
-      --purple: #8b5cf6;
-    }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; line-height: 1.45; }
-    header {
-      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
-      margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
-    }
-    h1 { margin: 0 0 4px; font-size: 1.35rem; }
-    h2 { margin: 0 0 12px; font-size: 1.1rem; }
-    h3 { margin: 0 0 10px; font-size: 0.98rem; color: #cbd5e1; }
-    .muted { color: var(--muted); font-size: 0.85rem; }
-    .auth-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    input, select, textarea, button {
-      background: var(--card-2); color: var(--text); border: 1px solid var(--border);
-      border-radius: 6px; padding: 8px 10px; font-size: 0.88rem;
-    }
-    textarea { width: 100%; resize: vertical; }
-    button { background: var(--info); border: none; cursor: pointer; font-weight: 600; color: #fff; }
-    button.secondary { background: var(--card); border: 1px solid var(--border); color: var(--text); }
-    button.success { background: var(--accent); color: #052e16; }
-    button.warn { background: var(--warn); color: #1c1917; }
-    button.danger { background: var(--danger); color: #fff; }
-    button.sm { padding: 4px 9px; font-size: 0.78rem; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
-    .tab-btn { background: var(--card); color: var(--muted); border: 1px solid var(--border); }
-    .tab-btn.active { background: var(--info); color: #fff; border-color: var(--info); }
-    .panel { display: none; }
-    .panel.active { display: block; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
-    .field { margin-bottom: 10px; }
-    .field label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
-    .field input, .field select { width: 100%; }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-    .chip-btn {
-      background: var(--card-2); border: 1px solid var(--border); color: #93c5fd;
-      padding: 3px 8px; border-radius: 999px; font-size: 0.76rem; cursor: pointer;
-    }
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; }
-    .badge.RUNNING { background: #1e3a8a; color: #93c5fd; }
-    .badge.COMPLETED { background: #064e3b; color: #6ee7b7; }
-    .badge.SCHEDULED { background: #4c1d95; color: #ddd6fe; }
-    .badge.PAUSED { background: #78350f; color: #fcd34d; }
-    .badge.CANCELLED { background: #7f1d1d; color: #fca5a5; }
-    .badge.DRAFT { background: #334155; color: #cbd5e1; }
-    .badge.SENT { background: #064e3b; color: #6ee7b7; }
-    .badge.DELIVERED { background: #1e293b; border: 1px solid #64748b; color: #e2e8f0; }
-    .badge.READ { background: #0c4a6e; color: #38bdf8; }
-    .badge.QUEUED { background: #1e3a8a; color: #93c5fd; }
-    .badge.PENDING { background: #334155; color: #cbd5e1; }
-    .badge.FAILED { background: #7f1d1d; color: #fca5a5; }
-    .badge.SKIPPED_OPTOUT { background: #78350f; color: #fcd34d; }
-    .progress-bar { width: 100%; height: 9px; background: var(--card-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); margin: 8px 0; }
-    .progress-fill { height: 100%; background: var(--accent); transition: width 0.25s ease; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
-    th { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; }
-    .preview-box {
-      background: #090e1a; border: 1px solid var(--border); border-radius: 8px;
-      padding: 10px 12px; font-size: 0.86rem; white-space: pre-wrap; margin-top: 8px;
-    }
-    .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.75);
-      display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal-box {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-      width: 100%; max-width: 920px; max-height: 88vh; overflow: auto; padding: 18px;
-    }
-    .toast {
-      position: fixed; bottom: 20px; right: 20px; background: #064e3b; color: #ecfdf5;
-      border: 1px solid var(--accent); padding: 10px 14px; border-radius: 8px;
-      font-size: 0.86rem; display: none; z-index: 100;
-    }
-    .toast.err { background: #7f1d1d; border-color: var(--danger); }
-    .toast.show { display: block; }
     .wa-phone-mock {
-      background: #0b141a;
+      background: var(--wa-bg);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px;
-      background-image: radial-gradient(rgba(255,255,255,0.03) 1px, transparent 0);
+      background-image: radial-gradient(var(--wa-dot) 1px, transparent 0);
       background-size: 16px 16px;
     }
-    .wa-bubble-wrap { max-width: 320px; margin-left: auto; }
+    .wa-bubble-wrap { max-width: 330px; margin-left: auto; }
     .wa-bubble {
-      background: #005c4b;
-      color: #e9edef;
+      background: var(--wa-bubble);
+      color: var(--wa-bubble-text);
       border-radius: 10px 0 10px 10px;
       overflow: hidden;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
       font-size: 0.88rem;
     }
-    .wa-bubble-media { width: 100%; max-height: 190px; object-fit: cover; display: block; background: #111b21; }
+    .wa-bubble-media { width: 100%; max-height: 200px; object-fit: cover; display: block; background: var(--surface-2); }
     .wa-bubble-doc {
-      background: rgba(0,0,0,0.22); margin: 6px; padding: 10px; border-radius: 8px;
+      background: var(--wa-doc-bg); margin: 6px; padding: 10px; border-radius: 8px;
       display: flex; align-items: center; gap: 10px; font-size: 0.84rem;
     }
     .wa-bubble-body { padding: 8px 10px 6px; white-space: pre-wrap; word-break: break-word; }
     .wa-bubble-meta {
-      text-align: right; font-size: 0.7rem; color: rgba(233,237,239,0.7);
+      text-align: right; font-size: 0.7rem; color: var(--wa-bubble-meta);
       padding: 0 10px 6px;
     }
     .wa-btn-stack { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
     .wa-btn-item {
-      background: #1f2c34; color: #53bdeb; text-align: center; padding: 9px 10px;
+      background: var(--wa-btn-bg); color: var(--wa-btn-text); text-align: center; padding: 9px 10px;
       border-radius: 8px; font-size: 0.84rem; font-weight: 600;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.28);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+    }
+    .preview-box {
+      background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-size: 0.84rem; white-space: pre-wrap; margin-top: 8px;
+    }
+    .btn-row { display: flex; gap: 8px; margin-bottom: 6px; align-items: center; flex-wrap: wrap; }
+    .btn-row input { flex: 1; min-width: 150px; }
+    .review-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    .camp-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .detail-filters { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+    .detail-filters input { flex: 1; min-width: 180px; }
+    .detail-live-dot {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.76rem; color: var(--accent); font-weight: 600;
+    }
+    .detail-live-dot::before {
+      content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    }
+    @media (max-width: 640px) {
+      .review-actions button { width: 100%; }
+      .camp-actions button { flex: 1; }
     }
   </style>
 </head>
 <body>
-  <header>
-    <div>
-      <h1>📣 Campanhas &amp; Envio em Massa</h1>
-      <div class="muted">Disparo em lote com fila anti-ban, variáveis, spintax, mídia, agendamento e opt-out automático</div>
-    </div>
-    <div class="auth-bar">
-      <a href="/lab"><button type="button" class="secondary">Lab Gateway</button></a>
-      <input id="adminToken" type="password" placeholder="Admin-Token" />
-      <button type="button" onclick="connectAuth()">Conectar</button>
-    </div>
-  </header>
+  <div class="app-shell">
+    <div id="topbarMount"></div>
 
-  <div class="tabs">
-    <button type="button" class="tab-btn active" onclick="switchTab('list', this)">Campanhas &amp; Progresso</button>
-    <button type="button" class="tab-btn" onclick="switchTab('create', this)">+ Nova Campanha</button>
-  </div>
-
-  <!-- TAB 1: LISTA E PROGRESSO -->
-  <div id="tab-list" class="panel active">
-    <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-      <div id="globalStats" class="muted">Informe o Admin-Token e clique em Conectar.</div>
-      <div style="display:flex; gap:8px;">
-        <button type="button" class="secondary sm" onclick="loadAll()">Atualizar Agora</button>
-        <button type="button" class="success sm" onclick="switchTab('create', document.querySelectorAll('.tab-btn')[1])">+ Nova Campanha</button>
-      </div>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn active" onclick="switchTab('list', this)">Campanhas &amp; Progresso</button>
+      <button type="button" class="tab-btn" onclick="switchTab('create', this)">+ Nova Campanha</button>
     </div>
-    <div id="campaignsList"></div>
-  </div>
 
-  <!-- TAB 2: NOVA CAMPANHA -->
-  <div id="tab-create" class="panel">
-    <div class="grid-2">
+    <!-- TAB 1: LISTA E PROGRESSO -->
+    <section id="tab-list" class="panel active">
       <div class="card">
-        <h2>1. Mensagem &amp; Instância</h2>
-        <div class="field">
-          <label>Instância de Envio *</label>
-          <select id="cInstance"></select>
-        </div>
-        <div class="grid">
-          <div class="field">
-            <label>1. Nome da Campanha *</label>
-            <input id="cName" placeholder="Ex.: Promoção Black Friday / Aviso" />
-          </div>
-          <div class="field">
-            <label>Formato da Mensagem</label>
-            <select id="cType" onchange="onMessageTypeChange()">
-              <option value="buttons">Imagem no topo + Texto + Botões</option>
-              <option value="text">Somente Texto</option>
-              <option value="image">Imagem + Legenda</option>
-              <option value="document">Documento (PDF/Arquivo) + Legenda</option>
-              <option value="video">Vídeo + Legenda</option>
-              <option value="audio">Áudio (Nota de voz)</option>
-            </select>
+        <div class="card-header" style="margin-bottom:0;">
+          <div id="globalStats" class="muted">Informe o Admin-Token e clique em Conectar.</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="secondary sm" onclick="loadAll()">Atualizar Agora</button>
+            <button type="button" class="success sm" onclick="switchTab('create', document.querySelectorAll('.tab-btn')[1])">+ Nova Campanha</button>
           </div>
         </div>
+      </div>
+      <div id="campaignsList"></div>
+    </section>
 
-        <div id="mediaSection" style="border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:12px;">
-          <div class="field">
-            <label id="mediaLabel">3. Imagem que vai no topo da mensagem (opcional)</label>
-            <input id="cMediaUrl" placeholder="https://.../imagem.jpg (ou envie abaixo)" oninput="updateMediaPreview()" />
-          </div>
-          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <input id="cMediaFile" type="file" onchange="uploadCampaignMedia()" />
-            <span id="mediaUploadStatus" class="muted"></span>
-          </div>
-          <img id="cMediaPreview" alt="Prévia da imagem" style="display:none; max-height:140px; border-radius:8px; margin-top:8px; border:1px solid var(--border);" />
-        </div>
+    <!-- TAB 2: NOVA CAMPANHA (3 blocos + prévia fixa) -->
+    <section id="tab-create" class="panel">
+      <div class="grid-2">
+        <div>
+          <!-- BLOCO 1: MENSAGEM -->
+          <div class="card">
+            <h2 class="step-title"><span class="step-num">1</span> Mensagem</h2>
+            <div class="field">
+              <label for="cInstance">Instância de envio *</label>
+              <select id="cInstance" onchange="updateInstanceHint()"></select>
+              <div id="instanceWarmupHint" class="alert-banner warn" style="display:none;"></div>
+            </div>
+            <div class="grid">
+              <div class="field">
+                <label for="cName">Nome da campanha *</label>
+                <input id="cName" placeholder="Ex.: Aviso importante / Promoção" oninput="updateAdvancedSummary()" />
+              </div>
+              <div class="field">
+                <label for="cType">Formato da mensagem</label>
+                <select id="cType" onchange="onMessageTypeChange()">
+                  <option value="buttons">Imagem no topo + Texto + Botões</option>
+                  <option value="text">Somente Texto</option>
+                  <option value="image">Imagem + Legenda</option>
+                  <option value="document">Documento (PDF/Arquivo) + Legenda</option>
+                  <option value="video">Vídeo + Legenda</option>
+                  <option value="audio">Áudio (Nota de voz)</option>
+                </select>
+              </div>
+            </div>
 
-        <div id="textSection" class="field">
-          <label>4. Texto que vai abaixo da mensagem (suporta variáveis <code>{{nome}}</code> e spintax <code>{Olá|Oi}</code>)</label>
-          <div class="chips" id="varChips">
-            <button type="button" class="chip-btn" onclick="insertToken('{{nome}}')">+ {{nome}}</button>
-            <button type="button" class="chip-btn" onclick="insertToken('{{telefone}}')">+ {{telefone}}</button>
-            <button type="button" class="chip-btn" onclick="insertToken('{Olá|Oi|Bom dia}')">+ {Olá|Oi|Bom dia}</button>
-            <button type="button" class="chip-btn" onclick="insertToken('{Tudo bem?|Como vai?}')">+ {Tudo bem?|Como vai?}</button>
-          </div>
-          <textarea id="cTemplate" rows="6" oninput="updateLivePreview()" placeholder="{Olá|Oi} {{nome}}, tudo bem? Temos uma novidade para você!"></textarea>
-          <div style="display:flex; gap:8px; margin-top:8px; align-items:center;">
-            <button type="button" class="secondary sm" onclick="previewTemplate()">Pré-visualizar Variação</button>
-            <span class="muted">Testa spintax + variáveis do 1º contato válido</span>
-          </div>
-          <div id="previewBox" class="preview-box" style="display:none;"></div>
-        </div>
+            <div id="mediaSection" style="border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:12px; background:var(--surface-2);">
+              <div class="field">
+                <label id="mediaLabel" for="cMediaUrl">Imagem no topo da mensagem (opcional)</label>
+                <input id="cMediaUrl" placeholder="https://.../imagem.jpg (ou envie um arquivo abaixo)" oninput="updateMediaPreview()" />
+              </div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input id="cMediaFile" type="file" onchange="uploadCampaignMedia()" />
+                <span id="mediaUploadStatus" class="muted"></span>
+              </div>
+              <img id="cMediaPreview" alt="Prévia da imagem" style="display:none; max-height:140px; border-radius:8px; margin-top:8px; border:1px solid var(--border);" />
+            </div>
 
-        <div id="buttonsSection" style="border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:12px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-            <label style="font-size:0.82rem; color:var(--muted);">5. Botões (máx. 3 — use URL <code>https://...</code> para link ou texto para resposta rápida)</label>
-            <button type="button" class="secondary sm" onclick="addButtonRow()">+ Adicionar Botão</button>
-          </div>
-          <div id="buttonsContainer"></div>
-        </div>
+            <div id="textSection" class="field">
+              <label for="cTemplate">Texto abaixo da mensagem (suporta variáveis <code>{{nome}}</code> e spintax <code>{Olá|Oi}</code>)</label>
+              <div class="chips" id="varChips">
+                <button type="button" class="chip-btn" onclick="insertToken('{{nome}}')">+ {{nome}}</button>
+                <button type="button" class="chip-btn" onclick="insertToken('{{telefone}}')">+ {{telefone}}</button>
+                <button type="button" class="chip-btn" onclick="insertToken('{Olá|Oi|Bom dia}')">+ {Olá|Oi|Bom dia}</button>
+                <button type="button" class="chip-btn" onclick="insertToken('{Tudo bem?|Como vai?}')">+ {Tudo bem?|Como vai?}</button>
+              </div>
+              <textarea id="cTemplate" rows="5" oninput="updateLivePreview()" placeholder="{Olá|Oi} {{nome}}, tudo bem? Temos uma novidade para você!"></textarea>
+              <div style="display:flex; gap:8px; margin-top:8px; align-items:center; flex-wrap:wrap;">
+                <button type="button" class="secondary sm" onclick="previewTemplate()">Testar no servidor</button>
+                <span class="muted">Valida spintax + variáveis no backend</span>
+              </div>
+              <div id="previewBox" class="preview-box" style="display:none;"></div>
+            </div>
 
-        <h3>Agendamento &amp; Segurança Anti-Ban</h3>
-        <div class="grid">
-          <div class="field">
-            <label>Delay mín. entre envios (seg)</label>
-            <input id="cMinDelay" type="number" min="1" max="600" value="5" />
+            <div id="buttonsSection" style="border:1px solid var(--border); border-radius:10px; padding:12px; background:var(--surface-2);">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; flex-wrap:wrap;">
+                <label style="font-size:0.8rem; font-weight:600; color:var(--muted);">Botões (máx. 3 — URL <code>https://...</code> vira link; texto vira resposta)</label>
+                <button type="button" class="secondary sm" onclick="addButtonRow()">+ Adicionar Botão</button>
+              </div>
+              <div id="buttonsContainer"></div>
+            </div>
           </div>
-          <div class="field">
-            <label>Delay máx. entre envios (seg)</label>
-            <input id="cMaxDelay" type="number" min="1" max="600" value="15" />
+
+          <!-- BLOCO 2: CONTATOS -->
+          <div class="card">
+            <h2 class="step-title"><span class="step-num">2</span> Contatos <span class="muted" style="font-weight:500;">(só precisa do telefone)</span></h2>
+            <div class="field">
+              <label for="csvFileInput">Importar CSV (<code>;</code> ou <code>,</code>) ou TXT (1 telefone por linha)</label>
+              <input id="csvFileInput" type="file" accept=".csv,.txt" onchange="handleCsvFile(this)" />
+            </div>
+            <div class="field">
+              <label for="recipientsRaw">Ou cole a lista abaixo</label>
+              <textarea id="recipientsRaw" rows="7" oninput="parseRecipients()" placeholder="5511999999999&#10;5511988888888&#10;ou com variáveis:&#10;telefone;nome;empresa&#10;5511999999999;Maria;Acme"></textarea>
+            </div>
+            <div id="parseSummary" class="muted" style="margin-bottom:8px;">Nenhum contato importado ainda.</div>
+            <div class="table-wrap" style="max-height:220px;">
+              <table>
+                <thead><tr><th>Telefone</th><th>Nome</th><th>Variáveis</th></tr></thead>
+                <tbody id="parsedPreviewBody"></tbody>
+              </table>
+            </div>
           </div>
-          <div class="field">
-            <label>Agendar início (opcional)</label>
-            <input id="cScheduledAt" type="datetime-local" />
-          </div>
-          <div class="field">
-            <label>Janela permitida (opcional, BRT)</label>
-            <div style="display:flex; gap:6px; align-items:center;">
-              <input id="cWinStart" type="time" value="08:00" />
-              <span class="muted">até</span>
-              <input id="cWinEnd" type="time" value="18:00" />
+
+          <!-- BLOCO 3: REVISAR E ENVIAR -->
+          <div class="card">
+            <h2 class="step-title"><span class="step-num">3</span> Revisar e enviar</h2>
+            <details id="advancedSettings" class="advanced-box">
+              <summary>
+                <span>⚙️ Configurações avançadas (anti-ban e horário)</span>
+                <span id="advancedSummary" class="muted">Delay 5–15s · Janela 08:00–18:00 · Opt-out ativo</span>
+              </summary>
+              <div class="grid">
+                <div class="field">
+                  <label for="cMinDelay">Delay mín. entre envios (seg)</label>
+                  <input id="cMinDelay" type="number" min="1" max="600" value="5" oninput="updateAdvancedSummary()" />
+                </div>
+                <div class="field">
+                  <label for="cMaxDelay">Delay máx. entre envios (seg)</label>
+                  <input id="cMaxDelay" type="number" min="1" max="600" value="15" oninput="updateAdvancedSummary()" />
+                </div>
+                <div class="field">
+                  <label for="cScheduledAt">Agendar início (opcional)</label>
+                  <input id="cScheduledAt" type="datetime-local" oninput="updateAdvancedSummary()" />
+                </div>
+                <div class="field">
+                  <label>Janela permitida (BRT)</label>
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    <input id="cWinStart" type="time" value="08:00" oninput="updateAdvancedSummary()" />
+                    <span class="muted">até</span>
+                    <input id="cWinEnd" type="time" value="18:00" oninput="updateAdvancedSummary()" />
+                  </div>
+                </div>
+              </div>
+              <label class="remember-label" style="margin-top:4px;">
+                <input id="cRespectOptOut" type="checkbox" checked onchange="updateAdvancedSummary()" />
+                <span>Pular contatos em opt-out automático (SAIR / PARAR / STOP)</span>
+              </label>
+            </details>
+
+            <div id="reviewSummary" class="muted"></div>
+            <div class="review-actions">
+              <button type="button" class="secondary" onclick="submitCampaign(false)">Salvar Rascunho</button>
+              <button type="button" class="success" onclick="submitCampaign(true)">Criar e Iniciar / Agendar</button>
             </div>
           </div>
         </div>
-        <label style="display:flex; gap:8px; align-items:center; font-size:0.86rem; cursor:pointer;">
-          <input id="cRespectOptOut" type="checkbox" checked />
-          <span>Pular automaticamente contatos que pediram descadastro (SAIR / PARAR / STOP)</span>
-        </label>
-      </div>
 
-      <div>
-        <div class="card">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
-            <h2 style="margin:0;">👁️ Prévia no WhatsApp</h2>
-            <button type="button" class="secondary sm" onclick="updateLivePreview()">Sortear variação</button>
+        <!-- COLUNA DIREITA: PRÉVIA FIXA -->
+        <div class="sticky-panel">
+          <div class="card">
+            <div class="card-header">
+              <h2 style="margin:0;">👁️ Prévia no WhatsApp</h2>
+              <button type="button" class="secondary sm" onclick="updateLivePreview()">Sortear variação</button>
+            </div>
+            <div class="wa-phone-mock">
+              <div class="wa-bubble-wrap" id="waLivePreview"></div>
+            </div>
+            <div id="waPreviewHint" class="muted" style="margin-top:8px;"></div>
           </div>
-          <div class="wa-phone-mock">
-            <div class="wa-bubble-wrap" id="waLivePreview"></div>
-          </div>
-          <div id="waPreviewHint" class="muted" style="margin-top:8px;"></div>
-        </div>
-
-        <div class="card">
-          <h2>2. Contatos (só precisa do telefone)</h2>
-        <div class="field">
-          <label>Importar arquivo CSV (<code>;</code> ou <code>,</code> — ou TXT com 1 telefone por linha)</label>
-          <input id="csvFileInput" type="file" accept=".csv,.txt" onchange="handleCsvFile(this)" />
-        </div>
-        <div class="field">
-          <label>Ou cole os telefones abaixo (1 por linha; nome e variáveis são opcionais)</label>
-          <textarea id="recipientsRaw" rows="10" oninput="parseRecipients()" placeholder="5511999999999&#10;5511988888888&#10;ou com variáveis:&#10;telefone;nome;empresa&#10;5511999999999;Maria;Acme"></textarea>
-        </div>
-        <div id="parseSummary" class="muted" style="margin-bottom:8px;">Nenhum contato importado ainda.</div>
-        <div style="max-height:220px; overflow:auto;">
-          <table>
-            <thead><tr><th>Telefone</th><th>Nome</th><th>Variáveis</th></tr></thead>
-            <tbody id="parsedPreviewBody"></tbody>
-          </table>
-        </div>
         </div>
       </div>
-    </div>
-
-    <div class="card" style="display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap;">
-      <button type="button" class="secondary" onclick="submitCampaign(false)">Salvar Rascunho</button>
-      <button type="button" class="success" onclick="submitCampaign(true)">Criar e Iniciar / Agendar Campanha</button>
-    </div>
+    </section>
   </div>
 
   <!-- MODAL DETALHES DA CAMPANHA -->
-  <div id="detailModal" class="modal-backdrop">
+  <div id="detailModal" class="modal-backdrop" onclick="if (event.target === this) closeDetailModal()">
     <div class="modal-box">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <div class="card-header">
         <div>
-          <h2 id="detailTitle" style="margin:0;">Detalhes da Campanha</h2>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <h2 id="detailTitle" style="margin:0;">Detalhes da Campanha</h2>
+            <span class="detail-live-dot" title="Atualiza automaticamente a cada 4 segundos">Ao vivo</span>
+          </div>
           <div id="detailSubtitle" class="muted"></div>
         </div>
         <button type="button" class="secondary sm" onclick="closeDetailModal()">Fechar</button>
       </div>
-      <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+      <div id="detailNotice"></div>
+      <div class="detail-filters">
+        <input id="detailSearchInput" type="search" placeholder="Buscar por nome ou telefone..." oninput="renderDetailTable()" />
         <select id="detailStatusFilter" onchange="reloadDetailRecipients()">
           <option value="ALL">Todos os status</option>
           <option value="READ">Lidas (READ ✓✓)</option>
@@ -316,7 +262,7 @@
         </select>
         <button type="button" class="secondary sm" onclick="exportCurrentDetailCsv()">Exportar CSV</button>
       </div>
-      <div style="overflow:auto; max-height:55vh;">
+      <div class="table-wrap" style="max-height:58vh;">
         <table>
           <thead>
             <tr>
@@ -334,40 +280,26 @@
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
-
   <script>
-    const TOKEN_KEY = 'wa_gateway_admin_token';
-    let adminToken = localStorage.getItem(TOKEN_KEY) || '';
+    const { esc, showToast, apiFetch, formatThrottleNotice } = window.GatewayUI;
+
+    let instancesCache = [];
     let parsedRecipients = [];
     let campaignButtons = [{ label: '', value: '' }];
     let currentDetailCampaignId = null;
-    let pollTimer = null;
+    let detailRecipientsCache = [];
+    let listPollTimer = null;
+    let detailPollTimer = null;
 
-    document.getElementById('adminToken').value = adminToken;
+    window.GatewayUI.mountTopbar({
+      activePage: 'campaigns',
+      title: 'Campanhas & Envio em Massa',
+      subtitle: 'Disparo em lote com fila anti-ban, variáveis, spintax, mídia e confirmação de entrega/leitura',
+      onConnect: loadAll,
+    });
 
-    function showToast(msg, isErr = false) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.className = 'toast show' + (isErr ? ' err' : '');
-      setTimeout(() => { el.className = 'toast'; }, 2800);
-    }
-
-    function esc(s) {
-      return String(s ?? '')
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
-
-    async function api(path, opts = {}) {
-      const res = await fetch(path, {
-        ...opts,
-        headers: {
-          'Content-Type': 'application/json',
-          'Admin-Token': adminToken,
-          ...(opts.headers || {}),
-        },
-      });
+    async function api(path, opts) {
+      const res = await apiFetch(path, opts);
       const text = await res.text();
       let data = {};
       try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
@@ -384,29 +316,71 @@
       if (btn) btn.classList.add('active');
     }
 
-    function connectAuth() {
-      adminToken = document.getElementById('adminToken').value.trim();
-      localStorage.setItem(TOKEN_KEY, adminToken);
-      loadAll();
-    }
-
     async function loadAll() {
-      if (!adminToken) return;
+      if (!window.GatewayUI.getAdminToken()) {
+        window.GatewayUI.setAuthStatus('idle');
+        return;
+      }
       try {
         await Promise.all([loadInstances(), loadCampaigns()]);
       } catch (err) {
-        showToast('Erro de autenticação/conexão: ' + err.message, true);
+        showToast('Erro ao carregar: ' + err.message, true);
       }
     }
 
     async function loadInstances() {
       const { instances } = await api('/admin/instances');
+      instancesCache = instances || [];
       const sel = document.getElementById('cInstance');
       const prev = sel.value;
-      sel.innerHTML = instances.map((i) =>
-        `<option value="${i.id}">${esc(i.name)} (${i.status}${i.phone ? ' · ' + i.phone : ''})</option>`
-      ).join('') || '<option value="">Nenhuma instância cadastrada</option>';
-      if (prev && instances.some((i) => i.id === prev)) sel.value = prev;
+      sel.innerHTML = instancesCache.map((i) => {
+        const wPct = Math.round((Number(i.warmupFactor) || 1) * 100);
+        const wLabel = wPct < 100 ? ` · aquec. ${wPct}%` : '';
+        return `<option value="${i.id}">${esc(i.name)} (${i.status}${i.phone ? ' · ' + i.phone : ''}${wLabel})</option>`;
+      }).join('') || '<option value="">Nenhuma instância cadastrada</option>';
+
+      if (prev && instancesCache.some((i) => i.id === prev)) {
+        sel.value = prev;
+      } else {
+        const firstConnected = instancesCache.find((i) => i.status === 'CONNECTED');
+        if (firstConnected) sel.value = firstConnected.id;
+      }
+      updateInstanceHint();
+      updateReviewSummary();
+    }
+
+    function updateInstanceHint() {
+      const id = document.getElementById('cInstance').value;
+      const inst = instancesCache.find((i) => i.id === id);
+      const box = document.getElementById('instanceWarmupHint');
+      if (!inst) {
+        box.style.display = 'none';
+        return;
+      }
+      const notice = formatThrottleNotice({
+        throttle: inst.throttle,
+        instanceStatus: inst.status,
+        instanceLastError: inst.lastError,
+        warmupFactor: inst.warmupFactor,
+      });
+      if (notice) {
+        box.className = 'alert-banner ' + notice.level;
+        box.textContent = notice.text;
+        box.style.display = 'flex';
+      } else if ((Number(inst.warmupFactor) || 1) < 1) {
+        const pct = Math.round(Number(inst.warmupFactor) * 100);
+        box.className = 'alert-banner info';
+        box.textContent = `Instância em aquecimento anti-ban (${pct}% dos limites hoje).`;
+        box.style.display = 'flex';
+      } else {
+        box.style.display = 'none';
+      }
+      updateReviewSummary();
+    }
+
+    function pctStr(num, den) {
+      if (!den) return '0%';
+      return Math.round((num / den) * 100) + '%';
     }
 
     async function loadCampaigns() {
@@ -418,26 +392,38 @@
       const totalFailed = campaigns.reduce((acc, c) => acc + c.counts.failed, 0);
 
       document.getElementById('globalStats').innerHTML =
-        `<strong>${campaigns.length}</strong> campanhas · <strong>${activeCount}</strong> ativas/agendadas · ` +
+        `<strong>${campaigns.length}</strong> campanhas · <strong>${activeCount}</strong> ativas · ` +
         `<span style="color:var(--accent)">${totalSent} enviadas</span> · ` +
-        `<span style="color:#e2e8f0">✓✓ ${totalDelivered} entregues</span> · ` +
-        `<span style="color:#38bdf8">✓✓ ${totalRead} lidas</span> · ` +
-        `<span style="color:var(--danger)">${totalFailed} falhas</span>`;
+        `<span>✓✓ ${totalDelivered} entregues (${pctStr(totalDelivered, totalSent)})</span> · ` +
+        `<span style="color:var(--read)">✓✓ ${totalRead} lidas (${pctStr(totalRead, totalDelivered)})</span> · ` +
+        `<span style="color:var(--danger-text)">${totalFailed} falhas</span>`;
 
       const container = document.getElementById('campaignsList');
       if (!campaigns.length) {
         container.innerHTML = '<div class="card muted">Nenhuma campanha criada ainda. Clique em "+ Nova Campanha" para começar.</div>';
       } else {
         container.innerHTML = campaigns.map((c) => {
+          const delivered = c.counts.delivered || 0;
+          const read = c.counts.read || 0;
           const done = c.counts.sent + c.counts.failed + c.counts.skippedOptout + c.counts.cancelled;
           const pct = c.counts.total ? Math.round((done / c.counts.total) * 100) : 0;
           const canStart = c.status === 'DRAFT' || c.status === 'PAUSED' || c.status === 'SCHEDULED';
           const canPause = c.status === 'RUNNING' || c.status === 'SCHEDULED';
           const canCancel = c.status !== 'COMPLETED' && c.status !== 'CANCELLED';
 
+          const notice = (c.status === 'RUNNING' || c.status === 'SCHEDULED' || c.status === 'PAUSED')
+            ? formatThrottleNotice({
+                throttle: c.instanceThrottle,
+                instanceStatus: c.instance_status,
+                instanceLastError: c.instance_last_error,
+                campaignLastError: c.last_error,
+                warmupFactor: c.instanceWarmupFactor,
+              })
+            : null;
+
           return `
             <div class="card">
-              <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+              <div class="card-header" style="align-items:flex-start;">
                 <div>
                   <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                     <strong style="font-size:1.02rem;">${esc(c.name)}</strong>
@@ -445,13 +431,12 @@
                     <span class="muted">${esc(c.instance_name || c.instance_id)} (${c.instance_status || '?'})</span>
                   </div>
                   <div class="muted" style="margin-top:4px;">
-                    Tipo: <code>${c.message_type}</code> · Delay: ${c.min_delay_sec}–${c.max_delay_sec}s
+                    Formato: <code>${c.message_type}</code> · Delay: ${c.min_delay_sec}–${c.max_delay_sec}s
                     ${c.window_start && c.window_end ? ` · Janela: ${c.window_start}–${c.window_end}` : ''}
                     ${c.scheduled_at ? ` · Agendada: ${new Date(c.scheduled_at).toLocaleString('pt-BR')}` : ''}
                   </div>
-                  ${c.last_error ? `<div style="color:var(--warn); font-size:0.82rem; margin-top:4px;">⚠ ${esc(c.last_error)}</div>` : ''}
                 </div>
-                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <div class="camp-actions">
                   ${canStart ? `<button type="button" class="success sm" onclick="campaignAction('${c.id}', 'start')">Iniciar / Retomar</button>` : ''}
                   ${canPause ? `<button type="button" class="warn sm" onclick="campaignAction('${c.id}', 'pause')">Pausar</button>` : ''}
                   ${canCancel ? `<button type="button" class="danger sm" onclick="campaignAction('${c.id}', 'cancel')">Cancelar</button>` : ''}
@@ -460,29 +445,42 @@
                   <button type="button" class="secondary sm" onclick="deleteCampaign('${c.id}')">Excluir</button>
                 </div>
               </div>
+
+              ${notice ? `<div class="alert-banner ${notice.level}" style="margin-top:0; margin-bottom:10px;">${esc(notice.text)}</div>` : ''}
+
               <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
-              <div class="muted" style="display:flex; gap:14px; flex-wrap:wrap;">
+              <div class="muted" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
                 <span>Progresso: <strong>${done}/${c.counts.total}</strong> (${pct}%)</span>
-                <span style="color:var(--accent)">Enviadas: <strong>${c.counts.sent}</strong></span>
-                <span style="color:#e2e8f0">✓✓ Entregues: <strong>${c.counts.delivered || 0}</strong></span>
-                <span style="color:#38bdf8">✓✓ Lidas: <strong>${c.counts.read || 0}</strong></span>
-                <span style="color:#93c5fd">Na fila: <strong>${c.counts.queued}</strong></span>
-                <span>Pendentes: <strong>${c.counts.pending}</strong></span>
-                <span style="color:var(--danger)">Falhas: <strong>${c.counts.failed}</strong></span>
-                <span style="color:var(--warn)">Opt-out: <strong>${c.counts.skippedOptout}</strong></span>
-                <span>Canceladas: <strong>${c.counts.cancelled}</strong></span>
+                <span>Na fila: <strong>${c.counts.queued}</strong> · Pendentes: <strong>${c.counts.pending}</strong> · Opt-out: <strong>${c.counts.skippedOptout}</strong> · Canceladas: <strong>${c.counts.cancelled}</strong></span>
+              </div>
+              <div class="kpi-grid">
+                <div class="kpi-pill">
+                  <span class="kpi-label">Enviadas</span>
+                  <span class="kpi-value" style="color:var(--accent);">${c.counts.sent}</span>
+                </div>
+                <div class="kpi-pill">
+                  <span class="kpi-label">Entregues ✓✓</span>
+                  <span class="kpi-value">${delivered}<span class="kpi-sub">(${pctStr(delivered, c.counts.sent)})</span></span>
+                </div>
+                <div class="kpi-pill">
+                  <span class="kpi-label">Lidas 👁</span>
+                  <span class="kpi-value" style="color:var(--read);">${read}<span class="kpi-sub">(${pctStr(read, delivered)})</span></span>
+                </div>
+                <div class="kpi-pill">
+                  <span class="kpi-label">Falhas</span>
+                  <span class="kpi-value" style="color:var(--danger-text);">${c.counts.failed}</span>
+                </div>
               </div>
             </div>
           `;
         }).join('');
       }
 
-      if (pollTimer) clearTimeout(pollTimer);
+      if (listPollTimer) clearTimeout(listPollTimer);
       if (activeCount > 0) {
-        pollTimer = setTimeout(() => {
-          loadCampaigns();
-          if (currentDetailCampaignId) reloadDetailRecipients();
-        }, 3000);
+        listPollTimer = setTimeout(() => {
+          void loadCampaigns();
+        }, 3500);
       }
     }
 
@@ -509,8 +507,8 @@
 
     async function downloadCsv(id) {
       try {
-        const res = await fetch(`/admin/campaigns/${id}/export.csv`, {
-          headers: { 'Admin-Token': adminToken },
+        const res = await apiFetch(`/admin/campaigns/${id}/export.csv`, {
+          headers: { 'Content-Type': 'text/plain' },
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const blob = await res.blob();
@@ -527,12 +525,25 @@
 
     async function openDetailModal(id) {
       currentDetailCampaignId = id;
+      document.getElementById('detailSearchInput').value = '';
+      document.getElementById('detailStatusFilter').value = 'ALL';
       document.getElementById('detailModal').classList.add('open');
       await reloadDetailRecipients();
+      if (detailPollTimer) clearInterval(detailPollTimer);
+      // Atualiza automaticamente a cada 4s mesmo após COMPLETED (para ver DELIVERED -> READ ao vivo)
+      detailPollTimer = setInterval(() => {
+        if (currentDetailCampaignId) {
+          void reloadDetailRecipients();
+        }
+      }, 4000);
     }
 
     function closeDetailModal() {
       currentDetailCampaignId = null;
+      if (detailPollTimer) {
+        clearInterval(detailPollTimer);
+        detailPollTimer = null;
+      }
       document.getElementById('detailModal').classList.remove('open');
     }
 
@@ -540,28 +551,60 @@
       if (!currentDetailCampaignId) return;
       try {
         const st = document.getElementById('detailStatusFilter').value;
-        const { campaign, recipients } = await api(`/admin/campaigns/${currentDetailCampaignId}?status=${encodeURIComponent(st)}&limit=300`);
+        const { campaign, recipients } = await api(`/admin/campaigns/${currentDetailCampaignId}?status=${encodeURIComponent(st)}&limit=500`);
+        const delivered = campaign.counts.delivered || 0;
+        const read = campaign.counts.read || 0;
+
         document.getElementById('detailTitle').textContent = campaign.name;
         document.getElementById('detailSubtitle').textContent =
-          `Status: ${campaign.status} · Enviadas: ${campaign.counts.sent}/${campaign.counts.total} · Entregues: ${campaign.counts.delivered || 0} · Lidas: ${campaign.counts.read || 0} · Falhas: ${campaign.counts.failed}`;
+          `${campaign.status} · Enviadas: ${campaign.counts.sent}/${campaign.counts.total} · ` +
+          `Entregues: ${delivered} (${pctStr(delivered, campaign.counts.sent)}) · ` +
+          `Lidas: ${read} (${pctStr(read, delivered)}) · Falhas: ${campaign.counts.failed}`;
 
-        const fmtTime = (iso) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-');
-        document.getElementById('detailRecipientsBody').innerHTML = recipients.map((r) => `
-          <tr>
-            <td><code>${esc(r.phone)}</code></td>
-            <td>${esc(r.name || '-')}</td>
-            <td><span class="badge ${r.status}">${r.status}</span></td>
-            <td class="muted" style="white-space:nowrap;">
-              ${r.delivered_at ? `✓✓ ${fmtTime(r.delivered_at)}` : '—'}
-              ${r.read_at ? `<br><span style="color:#38bdf8">👁 ${fmtTime(r.read_at)}</span>` : ''}
-            </td>
-            <td style="max-width:320px; white-space:pre-wrap;">${esc(r.rendered_text || '-')}</td>
-            <td style="color:var(--danger);">${esc(r.error_message || '')}</td>
-          </tr>
-        `).join('') || '<tr><td colspan="6" class="muted">Nenhum destinatário neste filtro.</td></tr>';
+        const noticeBox = document.getElementById('detailNotice');
+        const notice = campaign.status !== 'COMPLETED' && campaign.status !== 'CANCELLED'
+          ? formatThrottleNotice({
+              throttle: campaign.instanceThrottle,
+              instanceStatus: campaign.instance_status,
+              instanceLastError: campaign.instance_last_error,
+              campaignLastError: campaign.last_error,
+              warmupFactor: campaign.instanceWarmupFactor,
+            })
+          : null;
+        noticeBox.innerHTML = notice
+          ? `<div class="alert-banner ${notice.level}" style="margin-top:0; margin-bottom:10px;">${esc(notice.text)}</div>`
+          : '';
+
+        detailRecipientsCache = recipients || [];
+        renderDetailTable();
       } catch (err) {
         showToast(err.message, true);
       }
+    }
+
+    function renderDetailTable() {
+      const q = (document.getElementById('detailSearchInput').value || '').trim().toLowerCase();
+      const filtered = q
+        ? detailRecipientsCache.filter((r) =>
+            String(r.phone || '').toLowerCase().includes(q) ||
+            String(r.name || '').toLowerCase().includes(q)
+          )
+        : detailRecipientsCache;
+
+      const fmtTime = (iso) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-');
+      document.getElementById('detailRecipientsBody').innerHTML = filtered.map((r) => `
+        <tr>
+          <td><code>${esc(r.phone)}</code></td>
+          <td>${esc(r.name || '-')}</td>
+          <td><span class="badge ${r.status}">${r.status}</span></td>
+          <td class="muted" style="white-space:nowrap;">
+            ${r.delivered_at ? `✓✓ ${fmtTime(r.delivered_at)}` : '—'}
+            ${r.read_at ? `<br><span style="color:var(--read)">👁 ${fmtTime(r.read_at)}</span>` : ''}
+          </td>
+          <td style="max-width:300px; white-space:pre-wrap;">${esc(r.rendered_text || '-')}</td>
+          <td style="color:var(--danger-text);">${esc(r.error_message || '')}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="muted">Nenhum destinatário encontrado neste filtro/busca.</td></tr>';
     }
 
     function exportCurrentDetailCsv() {
@@ -574,15 +617,16 @@
       document.getElementById('textSection').style.display = type === 'audio' ? 'none' : 'block';
       document.getElementById('buttonsSection').style.display = type === 'buttons' ? 'block' : 'none';
       const labels = {
-        buttons: '3. Imagem que vai no topo da mensagem (opcional)',
-        image: '3. Imagem da mensagem *',
-        document: '3. Documento (PDF/Arquivo) *',
-        video: '3. Vídeo *',
-        audio: '3. Áudio *',
+        buttons: 'Imagem no topo da mensagem (opcional)',
+        image: 'Imagem da mensagem *',
+        document: 'Documento (PDF/Arquivo) *',
+        video: 'Vídeo *',
+        audio: 'Áudio *',
       };
       document.getElementById('mediaLabel').textContent = labels[type] || 'URL da Mídia';
       updateMediaPreview();
       updateLivePreview();
+      updateReviewSummary();
     }
 
     function updateMediaPreview() {
@@ -596,6 +640,31 @@
         img.style.display = 'none';
       }
       updateLivePreview();
+    }
+
+    function updateAdvancedSummary() {
+      const minD = document.getElementById('cMinDelay').value || '5';
+      const maxD = document.getElementById('cMaxDelay').value || '15';
+      const ws = document.getElementById('cWinStart').value;
+      const we = document.getElementById('cWinEnd').value;
+      const sched = document.getElementById('cScheduledAt').value;
+      const opt = document.getElementById('cRespectOptOut').checked;
+      const parts = [`Delay ${minD}–${maxD}s`];
+      if (ws && we) parts.push(`Janela ${ws}–${we}`);
+      if (sched) parts.push(`Agendada ${new Date(sched).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`);
+      parts.push(opt ? 'Opt-out ativo' : 'Opt-out off');
+      document.getElementById('advancedSummary').textContent = parts.join(' · ');
+      updateReviewSummary();
+    }
+
+    function updateReviewSummary() {
+      const sel = document.getElementById('cInstance');
+      const inst = instancesCache.find((i) => i.id === sel.value);
+      const type = document.getElementById('cType').value;
+      const count = parsedRecipients.length;
+      document.getElementById('reviewSummary').innerHTML =
+        `Resumo: <strong>${count}</strong> destinatário(s) válido(s) · Formato <code>${type}</code>` +
+        (inst ? ` · Instância <strong>${esc(inst.name)}</strong> (${inst.status})` : '');
     }
 
     function renderLocalTemplate(tpl, rec) {
@@ -680,10 +749,10 @@
     function renderButtonsEditor() {
       const el = document.getElementById('buttonsContainer');
       el.innerHTML = campaignButtons.map((b, i) => `
-        <div style="display:flex; gap:8px; margin-bottom:6px; align-items:center; flex-wrap:wrap;">
-          <input style="flex:1; min-width:140px;" value="${esc(b.label)}" placeholder="Nome do botão (ex: Acessar site)" oninput="campaignButtons[${i}].label = this.value; updateLivePreview()" />
-          <input style="flex:1.4; min-width:180px;" value="${esc(b.value)}" placeholder="Conteúdo (https://... ou texto resposta)" oninput="campaignButtons[${i}].value = this.value; updateLivePreview()" />
-          <button type="button" class="danger sm" onclick="removeButtonRow(${i})">X</button>
+        <div class="btn-row">
+          <input value="${esc(b.label)}" placeholder="Nome do botão (ex: Acessar site)" oninput="campaignButtons[${i}].label = this.value; updateLivePreview()" />
+          <input style="flex:1.3;" value="${esc(b.value)}" placeholder="Conteúdo (https://... ou texto resposta)" oninput="campaignButtons[${i}].value = this.value; updateLivePreview()" />
+          <button type="button" class="danger sm" onclick="removeButtonRow(${i})">Remover</button>
         </div>
       `).join('') || '<div class="muted">Nenhum botão adicionado.</div>';
       updateLivePreview();
@@ -783,6 +852,8 @@
         parsedRecipients = [];
         document.getElementById('parseSummary').textContent = 'Nenhum contato importado ainda.';
         document.getElementById('parsedPreviewBody').innerHTML = '';
+        updateLivePreview();
+        updateReviewSummary();
         return;
       }
 
@@ -850,6 +921,7 @@
         </tr>
       `).join('');
       updateLivePreview();
+      updateReviewSummary();
     }
 
     async function previewTemplate() {
@@ -939,7 +1011,8 @@
 
     renderButtonsEditor();
     onMessageTypeChange();
-    if (adminToken) loadAll();
+    updateAdvancedSummary();
+    if (window.GatewayUI.getAdminToken()) loadAll();
   </script>
 </body>
 </html>
