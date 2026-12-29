@@ -4,6 +4,7 @@ import { MultiWorkerCoordinator } from './cluster/coordinator.js';
 import { getEnv } from './config/env.js';
 import { closePool, getPool, runMigrations } from './db/client.js';
 import { GatewayRepository } from './db/repositories.js';
+import { CampaignDispatcherJob } from './jobs/campaigns.js';
 import { DailyRobotJob } from './jobs/daily-robot.js';
 import { RetentionJob } from './jobs/retention.js';
 import { QueueCoordinator } from './queue/worker.js';
@@ -29,10 +30,12 @@ async function main(): Promise<void> {
   const multiWorker = new MultiWorkerCoordinator(repo, manager, queueCoordinator);
   const retentionJob = new RetentionJob(repo);
   const dailyRobot = new DailyRobotJob(repo, queueCoordinator);
+  const campaignJob = new CampaignDispatcherJob(repo, queueCoordinator);
 
   webhookDispatcher.start();
   retentionJob.start();
   dailyRobot.start();
+  campaignJob.start();
 
   // Assume instâncias disponíveis (single ou multi-worker) e restaura sockets (UC-08)
   await multiWorker.start();
@@ -44,6 +47,7 @@ async function main(): Promise<void> {
     webhookDispatcher,
     multiWorker,
     dailyRobot,
+    campaignJob,
   });
 
   const server = app.listen(env.PORT, () => {
@@ -63,6 +67,7 @@ async function main(): Promise<void> {
     logger.info({ signal }, 'Encerrando WhatsApp Gateway...');
     server.close();
     dailyRobot.stop();
+    campaignJob.stop();
     retentionJob.stop();
     queueCoordinator.stopAll();
     webhookDispatcher.stop();

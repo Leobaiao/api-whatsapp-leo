@@ -168,3 +168,56 @@ CREATE TABLE IF NOT EXISTS worker_commands (
 CREATE INDEX IF NOT EXISTS idx_worker_commands_pending
     ON worker_commands (target_worker_id, created_at ASC)
     WHERE status = 'PENDING';
+
+-- Sistema de Campanhas / Envio em Massa
+CREATE TABLE IF NOT EXISTS campaigns (
+    id UUID PRIMARY KEY,
+    instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+    name VARCHAR(150) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'DRAFT', -- DRAFT, SCHEDULED, RUNNING, PAUSED, COMPLETED, CANCELLED
+    message_type VARCHAR(20) NOT NULL DEFAULT 'text', -- text, image, document, video, audio
+    template_text TEXT NOT NULL DEFAULT '',
+    media_url TEXT,
+    media_mime VARCHAR(120),
+    media_filename VARCHAR(255),
+    buttons JSONB NOT NULL DEFAULT '[]'::jsonb,
+    min_delay_sec INT NOT NULL DEFAULT 5,
+    max_delay_sec INT NOT NULL DEFAULT 15,
+    scheduled_at TIMESTAMPTZ,
+    window_start VARCHAR(5),
+    window_end VARCHAR(5),
+    timezone VARCHAR(64) NOT NULL DEFAULT 'America/Sao_Paulo',
+    respect_opt_out BOOLEAN NOT NULL DEFAULT TRUE,
+    next_dispatch_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_error TEXT,
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_campaigns_status
+    ON campaigns (status, scheduled_at, created_at DESC);
+
+ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS buttons JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+CREATE TABLE IF NOT EXISTS campaign_recipients (
+    id UUID PRIMARY KEY,
+    campaign_id UUID NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+    phone VARCHAR(50) NOT NULL,
+    name VARCHAR(150),
+    variables JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(24) NOT NULL DEFAULT 'PENDING', -- PENDING, QUEUED, SENT, FAILED, SKIPPED_OPTOUT, CANCELLED
+    rendered_text TEXT,
+    queue_id UUID REFERENCES message_queue(id) ON DELETE SET NULL,
+    error_message TEXT,
+    sent_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_campaign_recipients_pending
+    ON campaign_recipients (campaign_id, status, created_at ASC);
+
+CREATE INDEX IF NOT EXISTS idx_campaign_recipients_queue
+    ON campaign_recipients (queue_id)
+    WHERE queue_id IS NOT NULL;

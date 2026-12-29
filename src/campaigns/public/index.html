@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Campanhas em Massa — WhatsApp Gateway</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1220;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --info: #3b82f6;
+      --purple: #8b5cf6;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; line-height: 1.45; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0 0 4px; font-size: 1.35rem; }
+    h2 { margin: 0 0 12px; font-size: 1.1rem; }
+    h3 { margin: 0 0 10px; font-size: 0.98rem; color: #cbd5e1; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .auth-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, select, textarea, button {
+      background: var(--card-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 8px 10px; font-size: 0.88rem;
+    }
+    textarea { width: 100%; resize: vertical; }
+    button { background: var(--info); border: none; cursor: pointer; font-weight: 600; color: #fff; }
+    button.secondary { background: var(--card); border: 1px solid var(--border); color: var(--text); }
+    button.success { background: var(--accent); color: #052e16; }
+    button.warn { background: var(--warn); color: #1c1917; }
+    button.danger { background: var(--danger); color: #fff; }
+    button.sm { padding: 4px 9px; font-size: 0.78rem; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .tab-btn { background: var(--card); color: var(--muted); border: 1px solid var(--border); }
+    .tab-btn.active { background: var(--info); color: #fff; border-color: var(--info); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+    .field input, .field select { width: 100%; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+    .chip-btn {
+      background: var(--card-2); border: 1px solid var(--border); color: #93c5fd;
+      padding: 3px 8px; border-radius: 999px; font-size: 0.76rem; cursor: pointer;
+    }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; }
+    .badge.RUNNING { background: #1e3a8a; color: #93c5fd; }
+    .badge.COMPLETED { background: #064e3b; color: #6ee7b7; }
+    .badge.SCHEDULED { background: #4c1d95; color: #ddd6fe; }
+    .badge.PAUSED { background: #78350f; color: #fcd34d; }
+    .badge.CANCELLED { background: #7f1d1d; color: #fca5a5; }
+    .badge.DRAFT { background: #334155; color: #cbd5e1; }
+    .badge.SENT { background: #064e3b; color: #6ee7b7; }
+    .badge.QUEUED { background: #1e3a8a; color: #93c5fd; }
+    .badge.PENDING { background: #334155; color: #cbd5e1; }
+    .badge.FAILED { background: #7f1d1d; color: #fca5a5; }
+    .badge.SKIPPED_OPTOUT { background: #78350f; color: #fcd34d; }
+    .progress-bar { width: 100%; height: 9px; background: var(--card-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); margin: 8px 0; }
+    .progress-fill { height: 100%; background: var(--accent); transition: width 0.25s ease; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; }
+    .preview-box {
+      background: #090e1a; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-size: 0.86rem; white-space: pre-wrap; margin-top: 8px;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.75);
+      display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      width: 100%; max-width: 920px; max-height: 88vh; overflow: auto; padding: 18px;
+    }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: #064e3b; color: #ecfdf5;
+      border: 1px solid var(--accent); padding: 10px 14px; border-radius: 8px;
+      font-size: 0.86rem; display: none; z-index: 100;
+    }
+    .toast.err { background: #7f1d1d; border-color: var(--danger); }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>📣 Campanhas &amp; Envio em Massa</h1>
+      <div class="muted">Disparo em lote com fila anti-ban, variáveis, spintax, mídia, agendamento e opt-out automático</div>
+    </div>
+    <div class="auth-bar">
+      <a href="/lab"><button type="button" class="secondary">Lab Gateway</button></a>
+      <input id="adminToken" type="password" placeholder="Admin-Token" />
+      <button type="button" onclick="connectAuth()">Conectar</button>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button type="button" class="tab-btn active" onclick="switchTab('list', this)">Campanhas &amp; Progresso</button>
+    <button type="button" class="tab-btn" onclick="switchTab('create', this)">+ Nova Campanha</button>
+  </div>
+
+  <!-- TAB 1: LISTA E PROGRESSO -->
+  <div id="tab-list" class="panel active">
+    <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <div id="globalStats" class="muted">Informe o Admin-Token e clique em Conectar.</div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="secondary sm" onclick="loadAll()">Atualizar Agora</button>
+        <button type="button" class="success sm" onclick="switchTab('create', document.querySelectorAll('.tab-btn')[1])">+ Nova Campanha</button>
+      </div>
+    </div>
+    <div id="campaignsList"></div>
+  </div>
+
+  <!-- TAB 2: NOVA CAMPANHA -->
+  <div id="tab-create" class="panel">
+    <div class="grid-2">
+      <div class="card">
+        <h2>1. Mensagem &amp; Instância</h2>
+        <div class="field">
+          <label>Instância de Envio *</label>
+          <select id="cInstance"></select>
+        </div>
+        <div class="grid">
+          <div class="field">
+            <label>1. Nome da Campanha *</label>
+            <input id="cName" placeholder="Ex.: Promoção Black Friday / Aviso" />
+          </div>
+          <div class="field">
+            <label>Formato da Mensagem</label>
+            <select id="cType" onchange="onMessageTypeChange()">
+              <option value="buttons">Imagem no topo + Texto + Botões</option>
+              <option value="text">Somente Texto</option>
+              <option value="image">Imagem + Legenda</option>
+              <option value="document">Documento (PDF/Arquivo) + Legenda</option>
+              <option value="video">Vídeo + Legenda</option>
+              <option value="audio">Áudio (Nota de voz)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="mediaSection" style="border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:12px;">
+          <div class="field">
+            <label id="mediaLabel">3. Imagem que vai no topo da mensagem (opcional)</label>
+            <input id="cMediaUrl" placeholder="https://.../imagem.jpg (ou envie abaixo)" oninput="updateMediaPreview()" />
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input id="cMediaFile" type="file" onchange="uploadCampaignMedia()" />
+            <span id="mediaUploadStatus" class="muted"></span>
+          </div>
+          <img id="cMediaPreview" alt="Prévia da imagem" style="display:none; max-height:140px; border-radius:8px; margin-top:8px; border:1px solid var(--border);" />
+        </div>
+
+        <div id="textSection" class="field">
+          <label>4. Texto que vai abaixo da mensagem (suporta variáveis <code>{{nome}}</code> e spintax <code>{Olá|Oi}</code>)</label>
+          <div class="chips" id="varChips">
+            <button type="button" class="chip-btn" onclick="insertToken('{{nome}}')">+ {{nome}}</button>
+            <button type="button" class="chip-btn" onclick="insertToken('{{telefone}}')">+ {{telefone}}</button>
+            <button type="button" class="chip-btn" onclick="insertToken('{Olá|Oi|Bom dia}')">+ {Olá|Oi|Bom dia}</button>
+            <button type="button" class="chip-btn" onclick="insertToken('{Tudo bem?|Como vai?}')">+ {Tudo bem?|Como vai?}</button>
+          </div>
+          <textarea id="cTemplate" rows="6" placeholder="{Olá|Oi} {{nome}}, tudo bem? Temos uma novidade para você!"></textarea>
+          <div style="display:flex; gap:8px; margin-top:8px; align-items:center;">
+            <button type="button" class="secondary sm" onclick="previewTemplate()">Pré-visualizar Variação</button>
+            <span class="muted">Testa spintax + variáveis do 1º contato válido</span>
+          </div>
+          <div id="previewBox" class="preview-box" style="display:none;"></div>
+        </div>
+
+        <div id="buttonsSection" style="border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <label style="font-size:0.82rem; color:var(--muted);">5. Botões (máx. 3 — use URL <code>https://...</code> para link ou texto para resposta rápida)</label>
+            <button type="button" class="secondary sm" onclick="addButtonRow()">+ Adicionar Botão</button>
+          </div>
+          <div id="buttonsContainer"></div>
+        </div>
+
+        <h3>Agendamento &amp; Segurança Anti-Ban</h3>
+        <div class="grid">
+          <div class="field">
+            <label>Delay mín. entre envios (seg)</label>
+            <input id="cMinDelay" type="number" min="1" max="600" value="5" />
+          </div>
+          <div class="field">
+            <label>Delay máx. entre envios (seg)</label>
+            <input id="cMaxDelay" type="number" min="1" max="600" value="15" />
+          </div>
+          <div class="field">
+            <label>Agendar início (opcional)</label>
+            <input id="cScheduledAt" type="datetime-local" />
+          </div>
+          <div class="field">
+            <label>Janela permitida (opcional, BRT)</label>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <input id="cWinStart" type="time" value="08:00" />
+              <span class="muted">até</span>
+              <input id="cWinEnd" type="time" value="18:00" />
+            </div>
+          </div>
+        </div>
+        <label style="display:flex; gap:8px; align-items:center; font-size:0.86rem; cursor:pointer;">
+          <input id="cRespectOptOut" type="checkbox" checked />
+          <span>Pular automaticamente contatos que pediram descadastro (SAIR / PARAR / STOP)</span>
+        </label>
+      </div>
+
+      <div class="card">
+        <h2>2. Contatos (só precisa do telefone)</h2>
+        <div class="field">
+          <label>Importar arquivo CSV (<code>;</code> ou <code>,</code> — ou TXT com 1 telefone por linha)</label>
+          <input id="csvFileInput" type="file" accept=".csv,.txt" onchange="handleCsvFile(this)" />
+        </div>
+        <div class="field">
+          <label>Ou cole os telefones abaixo (1 por linha; nome e variáveis são opcionais)</label>
+          <textarea id="recipientsRaw" rows="10" oninput="parseRecipients()" placeholder="5511999999999&#10;5511988888888&#10;ou com variáveis:&#10;telefone;nome;empresa&#10;5511999999999;Maria;Acme"></textarea>
+        </div>
+        <div id="parseSummary" class="muted" style="margin-bottom:8px;">Nenhum contato importado ainda.</div>
+        <div style="max-height:220px; overflow:auto;">
+          <table>
+            <thead><tr><th>Telefone</th><th>Nome</th><th>Variáveis</th></tr></thead>
+            <tbody id="parsedPreviewBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap;">
+      <button type="button" class="secondary" onclick="submitCampaign(false)">Salvar Rascunho</button>
+      <button type="button" class="success" onclick="submitCampaign(true)">Criar e Iniciar / Agendar Campanha</button>
+    </div>
+  </div>
+
+  <!-- MODAL DETALHES DA CAMPANHA -->
+  <div id="detailModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <div>
+          <h2 id="detailTitle" style="margin:0;">Detalhes da Campanha</h2>
+          <div id="detailSubtitle" class="muted"></div>
+        </div>
+        <button type="button" class="secondary sm" onclick="closeDetailModal()">Fechar</button>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+        <select id="detailStatusFilter" onchange="reloadDetailRecipients()">
+          <option value="ALL">Todos os status</option>
+          <option value="SENT">Enviadas (SENT)</option>
+          <option value="QUEUED">Na Fila (QUEUED)</option>
+          <option value="PENDING">Pendentes (PENDING)</option>
+          <option value="FAILED">Falhas (FAILED)</option>
+          <option value="SKIPPED_OPTOUT">Opt-out pulado</option>
+          <option value="CANCELLED">Canceladas</option>
+        </select>
+        <button type="button" class="secondary sm" onclick="exportCurrentDetailCsv()">Exportar CSV</button>
+      </div>
+      <div style="overflow:auto; max-height:55vh;">
+        <table>
+          <thead>
+            <tr>
+              <th>Telefone</th>
+              <th>Nome</th>
+              <th>Status</th>
+              <th>Mensagem Renderizada</th>
+              <th>Erro / Detalhe</th>
+            </tr>
+          </thead>
+          <tbody id="detailRecipientsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const TOKEN_KEY = 'wa_gateway_admin_token';
+    let adminToken = localStorage.getItem(TOKEN_KEY) || '';
+    let parsedRecipients = [];
+    let campaignButtons = [{ label: '', value: '' }];
+    let currentDetailCampaignId = null;
+    let pollTimer = null;
+
+    document.getElementById('adminToken').value = adminToken;
+
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'toast show' + (isErr ? ' err' : '');
+      setTimeout(() => { el.className = 'toast'; }, 2800);
+    }
+
+    function esc(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        ...opts,
+        headers: {
+          'Content-Type': 'application/json',
+          'Admin-Token': adminToken,
+          ...(opts.headers || {}),
+        },
+      });
+      const text = await res.text();
+      let data = {};
+      try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      document.getElementById('tab-' + id).classList.add('active');
+      if (btn) btn.classList.add('active');
+    }
+
+    function connectAuth() {
+      adminToken = document.getElementById('adminToken').value.trim();
+      localStorage.setItem(TOKEN_KEY, adminToken);
+      loadAll();
+    }
+
+    async function loadAll() {
+      if (!adminToken) return;
+      try {
+        await Promise.all([loadInstances(), loadCampaigns()]);
+      } catch (err) {
+        showToast('Erro de autenticação/conexão: ' + err.message, true);
+      }
+    }
+
+    async function loadInstances() {
+      const { instances } = await api('/admin/instances');
+      const sel = document.getElementById('cInstance');
+      const prev = sel.value;
+      sel.innerHTML = instances.map((i) =>
+        `<option value="${i.id}">${esc(i.name)} (${i.status}${i.phone ? ' · ' + i.phone : ''})</option>`
+      ).join('') || '<option value="">Nenhuma instância cadastrada</option>';
+      if (prev && instances.some((i) => i.id === prev)) sel.value = prev;
+    }
+
+    async function loadCampaigns() {
+      const { campaigns } = await api('/admin/campaigns');
+      const activeCount = campaigns.filter((c) => c.status === 'RUNNING' || c.status === 'SCHEDULED').length;
+      const totalSent = campaigns.reduce((acc, c) => acc + c.counts.sent, 0);
+      const totalFailed = campaigns.reduce((acc, c) => acc + c.counts.failed, 0);
+
+      document.getElementById('globalStats').innerHTML =
+        `<strong>${campaigns.length}</strong> campanhas · <strong>${activeCount}</strong> ativas/agendadas · ` +
+        `<span style="color:var(--accent)">${totalSent} enviadas</span> · <span style="color:var(--danger)">${totalFailed} falhas</span>`;
+
+      const container = document.getElementById('campaignsList');
+      if (!campaigns.length) {
+        container.innerHTML = '<div class="card muted">Nenhuma campanha criada ainda. Clique em "+ Nova Campanha" para começar.</div>';
+      } else {
+        container.innerHTML = campaigns.map((c) => {
+          const done = c.counts.sent + c.counts.failed + c.counts.skippedOptout + c.counts.cancelled;
+          const pct = c.counts.total ? Math.round((done / c.counts.total) * 100) : 0;
+          const canStart = c.status === 'DRAFT' || c.status === 'PAUSED' || c.status === 'SCHEDULED';
+          const canPause = c.status === 'RUNNING' || c.status === 'SCHEDULED';
+          const canCancel = c.status !== 'COMPLETED' && c.status !== 'CANCELLED';
+
+          return `
+            <div class="card">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+                <div>
+                  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <strong style="font-size:1.02rem;">${esc(c.name)}</strong>
+                    <span class="badge ${c.status}">${c.status}</span>
+                    <span class="muted">${esc(c.instance_name || c.instance_id)} (${c.instance_status || '?'})</span>
+                  </div>
+                  <div class="muted" style="margin-top:4px;">
+                    Tipo: <code>${c.message_type}</code> · Delay: ${c.min_delay_sec}–${c.max_delay_sec}s
+                    ${c.window_start && c.window_end ? ` · Janela: ${c.window_start}–${c.window_end}` : ''}
+                    ${c.scheduled_at ? ` · Agendada: ${new Date(c.scheduled_at).toLocaleString('pt-BR')}` : ''}
+                  </div>
+                  ${c.last_error ? `<div style="color:var(--warn); font-size:0.82rem; margin-top:4px;">⚠ ${esc(c.last_error)}</div>` : ''}
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  ${canStart ? `<button type="button" class="success sm" onclick="campaignAction('${c.id}', 'start')">Iniciar / Retomar</button>` : ''}
+                  ${canPause ? `<button type="button" class="warn sm" onclick="campaignAction('${c.id}', 'pause')">Pausar</button>` : ''}
+                  ${canCancel ? `<button type="button" class="danger sm" onclick="campaignAction('${c.id}', 'cancel')">Cancelar</button>` : ''}
+                  <button type="button" class="secondary sm" onclick="openDetailModal('${c.id}')">Detalhes</button>
+                  <button type="button" class="secondary sm" onclick="downloadCsv('${c.id}')">CSV</button>
+                  <button type="button" class="secondary sm" onclick="deleteCampaign('${c.id}')">Excluir</button>
+                </div>
+              </div>
+              <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+              <div class="muted" style="display:flex; gap:14px; flex-wrap:wrap;">
+                <span>Progresso: <strong>${done}/${c.counts.total}</strong> (${pct}%)</span>
+                <span style="color:var(--accent)">Enviadas: <strong>${c.counts.sent}</strong></span>
+                <span style="color:#93c5fd">Na fila: <strong>${c.counts.queued}</strong></span>
+                <span>Pendentes: <strong>${c.counts.pending}</strong></span>
+                <span style="color:var(--danger)">Falhas: <strong>${c.counts.failed}</strong></span>
+                <span style="color:var(--warn)">Opt-out: <strong>${c.counts.skippedOptout}</strong></span>
+                <span>Canceladas: <strong>${c.counts.cancelled}</strong></span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      if (pollTimer) clearTimeout(pollTimer);
+      if (activeCount > 0) {
+        pollTimer = setTimeout(() => {
+          loadCampaigns();
+          if (currentDetailCampaignId) reloadDetailRecipients();
+        }, 3000);
+      }
+    }
+
+    async function campaignAction(id, action) {
+      try {
+        await api(`/admin/campaigns/${id}/${action}`, { method: 'POST' });
+        showToast(`Campanha: ${action} executado!`);
+        await loadCampaigns();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function deleteCampaign(id) {
+      if (!confirm('Excluir esta campanha permanentemente?')) return;
+      try {
+        await api(`/admin/campaigns/${id}`, { method: 'DELETE' });
+        showToast('Campanha excluída.');
+        await loadCampaigns();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function downloadCsv(id) {
+      try {
+        const res = await fetch(`/admin/campaigns/${id}/export.csv`, {
+          headers: { 'Admin-Token': adminToken },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `campanha-${id.slice(0, 8)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        showToast('Erro ao exportar CSV: ' + err.message, true);
+      }
+    }
+
+    async function openDetailModal(id) {
+      currentDetailCampaignId = id;
+      document.getElementById('detailModal').classList.add('open');
+      await reloadDetailRecipients();
+    }
+
+    function closeDetailModal() {
+      currentDetailCampaignId = null;
+      document.getElementById('detailModal').classList.remove('open');
+    }
+
+    async function reloadDetailRecipients() {
+      if (!currentDetailCampaignId) return;
+      try {
+        const st = document.getElementById('detailStatusFilter').value;
+        const { campaign, recipients } = await api(`/admin/campaigns/${currentDetailCampaignId}?status=${encodeURIComponent(st)}&limit=300`);
+        document.getElementById('detailTitle').textContent = campaign.name;
+        document.getElementById('detailSubtitle').textContent =
+          `Status: ${campaign.status} · Enviadas: ${campaign.counts.sent}/${campaign.counts.total} · Falhas: ${campaign.counts.failed}`;
+
+        document.getElementById('detailRecipientsBody').innerHTML = recipients.map((r) => `
+          <tr>
+            <td><code>${esc(r.phone)}</code></td>
+            <td>${esc(r.name || '-')}</td>
+            <td><span class="badge ${r.status}">${r.status}</span></td>
+            <td style="max-width:320px; white-space:pre-wrap;">${esc(r.rendered_text || '-')}</td>
+            <td style="color:var(--danger);">${esc(r.error_message || '')}</td>
+          </tr>
+        `).join('') || '<tr><td colspan="5" class="muted">Nenhum destinatário neste filtro.</td></tr>';
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    function exportCurrentDetailCsv() {
+      if (currentDetailCampaignId) downloadCsv(currentDetailCampaignId);
+    }
+
+    function onMessageTypeChange() {
+      const type = document.getElementById('cType').value;
+      document.getElementById('mediaSection').style.display = type === 'text' ? 'none' : 'block';
+      document.getElementById('textSection').style.display = type === 'audio' ? 'none' : 'block';
+      document.getElementById('buttonsSection').style.display = type === 'buttons' ? 'block' : 'none';
+      const labels = {
+        buttons: '3. Imagem que vai no topo da mensagem (opcional)',
+        image: '3. Imagem da mensagem *',
+        document: '3. Documento (PDF/Arquivo) *',
+        video: '3. Vídeo *',
+        audio: '3. Áudio *',
+      };
+      document.getElementById('mediaLabel').textContent = labels[type] || 'URL da Mídia';
+      updateMediaPreview();
+    }
+
+    function updateMediaPreview() {
+      const url = document.getElementById('cMediaUrl').value.trim();
+      const type = document.getElementById('cType').value;
+      const img = document.getElementById('cMediaPreview');
+      if (url && (type === 'buttons' || type === 'image')) {
+        img.src = url;
+        img.style.display = 'block';
+      } else {
+        img.style.display = 'none';
+      }
+    }
+
+    function renderButtonsEditor() {
+      const el = document.getElementById('buttonsContainer');
+      el.innerHTML = campaignButtons.map((b, i) => `
+        <div style="display:flex; gap:8px; margin-bottom:6px; align-items:center; flex-wrap:wrap;">
+          <input style="flex:1; min-width:140px;" value="${esc(b.label)}" placeholder="Nome do botão (ex: Acessar site)" oninput="campaignButtons[${i}].label = this.value" />
+          <input style="flex:1.4; min-width:180px;" value="${esc(b.value)}" placeholder="Conteúdo (https://... ou texto resposta)" oninput="campaignButtons[${i}].value = this.value" />
+          <button type="button" class="danger sm" onclick="removeButtonRow(${i})">X</button>
+        </div>
+      `).join('') || '<div class="muted">Nenhum botão adicionado.</div>';
+    }
+
+    function addButtonRow() {
+      if (campaignButtons.length >= 3) return showToast('Máximo de 3 botões por mensagem.', true);
+      campaignButtons.push({ label: '', value: '' });
+      renderButtonsEditor();
+    }
+
+    function removeButtonRow(idx) {
+      campaignButtons.splice(idx, 1);
+      renderButtonsEditor();
+    }
+
+    function insertToken(token) {
+      const ta = document.getElementById('cTemplate');
+      const start = ta.selectionStart ?? ta.value.length;
+      const end = ta.selectionEnd ?? ta.value.length;
+      ta.value = ta.value.slice(0, start) + token + ta.value.slice(end);
+      ta.focus();
+      ta.selectionStart = ta.selectionEnd = start + token.length;
+    }
+
+    async function uploadCampaignMedia() {
+      const fileInput = document.getElementById('cMediaFile');
+      const file = fileInput.files?.[0];
+      const instanceId = document.getElementById('cInstance').value;
+      if (!file || !instanceId) return;
+
+      const status = document.getElementById('mediaUploadStatus');
+      status.textContent = 'Enviando mídia...';
+      try {
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        const res = await api('/admin/campaigns/media', {
+          method: 'POST',
+          body: JSON.stringify({
+            instanceId,
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            base64,
+          }),
+        });
+        document.getElementById('cMediaUrl').value = res.url;
+        document.getElementById('cMediaUrl').dataset.mime = res.mimeType;
+        document.getElementById('cMediaUrl').dataset.filename = res.fileName;
+        status.textContent = `OK (${res.fileName})`;
+        updateMediaPreview();
+        showToast('Mídia enviada!');
+      } catch (err) {
+        status.textContent = 'Erro: ' + err.message;
+        showToast('Erro no upload: ' + err.message, true);
+      }
+    }
+
+    function handleCsvFile(input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.getElementById('recipientsRaw').value = String(reader.result || '');
+        parseRecipients();
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function splitCsvLine(line, sep) {
+      const out = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+          else inQuotes = !inQuotes;
+        } else if (ch === sep && !inQuotes) {
+          out.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    function parseRecipients() {
+      const raw = document.getElementById('recipientsRaw').value.trim();
+      if (!raw) {
+        parsedRecipients = [];
+        document.getElementById('parseSummary').textContent = 'Nenhum contato importado ainda.';
+        document.getElementById('parsedPreviewBody').innerHTML = '';
+        return;
+      }
+
+      const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const firstLine = lines[0] || '';
+      const sep = firstLine.includes(';') ? ';' : ',';
+      const firstCols = splitCsvLine(firstLine, sep).map((c) => c.toLowerCase());
+      const hasHeader = firstCols.some((c) => ['telefone', 'phone', 'numero', 'whatsapp', 'celular'].includes(c));
+
+      let headers = ['telefone', 'nome'];
+      let dataLines = lines;
+      if (hasHeader) {
+        headers = firstCols;
+        dataLines = lines.slice(1);
+      }
+
+      const phoneIdx = headers.findIndex((h) => ['telefone', 'phone', 'numero', 'whatsapp', 'celular'].includes(h));
+      const nameIdx = headers.findIndex((h) => ['nome', 'name', 'cliente'].includes(h));
+
+      const seen = new Set();
+      const valid = [];
+      let invalid = 0;
+      let dupes = 0;
+      const customVars = new Set();
+
+      for (const line of dataLines) {
+        const cols = splitCsvLine(line, sep);
+        const rawPhone = cols[phoneIdx >= 0 ? phoneIdx : 0] || '';
+        const digits = rawPhone.replace(/\D/g, '');
+        if (!/^\d{10,15}$/.test(digits)) { invalid++; continue; }
+        if (seen.has(digits)) { dupes++; continue; }
+        seen.add(digits);
+
+        const name = nameIdx >= 0 ? (cols[nameIdx] || '') : (cols[1] || '');
+        const variables = {};
+        if (hasHeader) {
+          headers.forEach((h, idx) => {
+            if (idx !== phoneIdx && idx !== nameIdx && h) {
+              variables[h] = cols[idx] || '';
+              customVars.add(h);
+            }
+          });
+        } else if (cols.length > 2) {
+          cols.slice(2).forEach((val, idx) => {
+            const key = `var${idx + 1}`;
+            variables[key] = val;
+            customVars.add(key);
+          });
+        }
+
+        valid.push({ phone: digits, name: name || null, variables });
+      }
+
+      parsedRecipients = valid;
+      document.getElementById('parseSummary').innerHTML =
+        `<strong style="color:var(--accent)">${valid.length} válidos</strong> · ` +
+        `${invalid} inválidos · ${dupes} duplicados` +
+        (customVars.size ? ` · Variáveis extras: ${[...customVars].map((v) => `<code>{{${esc(v)}}}</code>`).join(' ')}` : '');
+
+      document.getElementById('parsedPreviewBody').innerHTML = valid.slice(0, 8).map((r) => `
+        <tr>
+          <td><code>${esc(r.phone)}</code></td>
+          <td>${esc(r.name || '-')}</td>
+          <td class="muted">${esc(JSON.stringify(r.variables))}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function previewTemplate() {
+      const templateText = document.getElementById('cTemplate').value;
+      const sample = parsedRecipients[0] || { phone: '5511999999999', name: 'Maria', variables: {} };
+      try {
+        const { rendered } = await api('/admin/campaigns/preview', {
+          method: 'POST',
+          body: JSON.stringify({
+            templateText,
+            phone: sample.phone,
+            name: sample.name || undefined,
+            variables: sample.variables,
+          }),
+        });
+        const box = document.getElementById('previewBox');
+        box.style.display = 'block';
+        const validBtns = campaignButtons.filter((b) => b.label.trim() && b.value.trim());
+        const btnPreview = validBtns.length
+          ? '\n\n' + validBtns.map((b) => `[ ${b.label} → ${b.value} ]`).join('  ')
+          : '';
+        box.textContent = (rendered || '(vazio)') + btnPreview;
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function submitCampaign(startNow) {
+      const instanceId = document.getElementById('cInstance').value;
+      const name = document.getElementById('cName').value.trim();
+      const messageType = document.getElementById('cType').value;
+      const templateText = document.getElementById('cTemplate').value;
+      const mediaUrlEl = document.getElementById('cMediaUrl');
+      const mediaUrl = mediaUrlEl.value.trim() || null;
+      const minDelaySec = Number(document.getElementById('cMinDelay').value) || 5;
+      const maxDelaySec = Number(document.getElementById('cMaxDelay').value) || 15;
+      const schedVal = document.getElementById('cScheduledAt').value;
+      const windowStart = document.getElementById('cWinStart').value || null;
+      const windowEnd = document.getElementById('cWinEnd').value || null;
+      const respectOptOut = document.getElementById('cRespectOptOut').checked;
+
+      const validButtons = messageType === 'buttons'
+        ? campaignButtons
+            .map((b) => ({ label: b.label.trim(), value: b.value.trim() }))
+            .filter((b) => b.label && b.value)
+        : [];
+
+      if (!instanceId) return showToast('Selecione uma instância.', true);
+      if (!name) return showToast('Informe o nome da campanha.', true);
+      if (messageType === 'buttons' && !validButtons.length) {
+        return showToast('Adicione pelo menos 1 botão com Nome e Conteúdo.', true);
+      }
+      if (!parsedRecipients.length) return showToast('Adicione pelo menos 1 destinatário válido.', true);
+
+      try {
+        const res = await api('/admin/campaigns', {
+          method: 'POST',
+          body: JSON.stringify({
+            instanceId,
+            name,
+            messageType,
+            templateText,
+            mediaUrl: messageType === 'text' ? null : mediaUrl,
+            mediaMime: mediaUrlEl.dataset.mime || null,
+            mediaFilename: mediaUrlEl.dataset.filename || null,
+            buttons: validButtons,
+            minDelaySec,
+            maxDelaySec,
+            scheduledAt: schedVal ? new Date(schedVal).toISOString() : null,
+            windowStart,
+            windowEnd,
+            respectOptOut,
+            startNow,
+            recipients: parsedRecipients,
+          }),
+        });
+        showToast(`Campanha "${res.campaign.name}" criada (${res.campaign.status})!`);
+        document.getElementById('cName').value = '';
+        document.getElementById('recipientsRaw').value = '';
+        parseRecipients();
+        switchTab('list', document.querySelectorAll('.tab-btn')[0]);
+        await loadCampaigns();
+      } catch (err) {
+        showToast('Erro ao criar campanha: ' + err.message, true);
+      }
+    }
+
+    renderButtonsEditor();
+    onMessageTypeChange();
+    if (adminToken) loadAll();
+  </script>
+</body>
+</html>

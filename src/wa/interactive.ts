@@ -1,6 +1,12 @@
-import { generateWAMessageFromContent, proto, type WAMessage } from '@whiskeysockets/baileys';
+import {
+  generateWAMessageFromContent,
+  prepareWAMessageMedia,
+  proto,
+  type WAMessage,
+} from '@whiskeysockets/baileys';
 import { GatewayRepository } from '../db/repositories.js';
 import { logger } from '../utils/logger.js';
+import { resolveOutboundMedia } from './media.js';
 
 export type FallbackMode = 'auto' | 'always' | 'never';
 
@@ -26,6 +32,7 @@ export const NATIVE_SUPPORTED_KINDS: Record<
  */
 export const NATIVE_SUPPORTED_ACTION_TYPES: Record<ButtonAction['type'], boolean> = {
   URL: true,
+  REPLY: true,
   COPY: false,
   CALL: false,
 };
@@ -36,8 +43,9 @@ export interface ButtonOption {
 }
 
 export interface ButtonAction {
-  type: 'URL' | 'CALL' | 'COPY';
+  type: 'URL' | 'CALL' | 'COPY' | 'REPLY';
   label: string;
+  id?: string;
   url?: string;
   phone?: string;
   code?: string;
@@ -54,6 +62,10 @@ export interface OptionList {
 
 export interface InteractiveRelaySocket {
   user?: { id?: string };
+  waUploadToServer?: (
+    filePath: string | Buffer | NodeJS.ReadableStream,
+    opts: { mediaType: string; fileEncSha256B64: string; timeoutMs?: number }
+  ) => Promise<{ mediaUrl: string; directPath: string; meta_hmac?: string; ts?: number }>;
   sendMessage(
     jid: string,
     content: Record<string, unknown>,
@@ -125,6 +137,9 @@ export function buildActionFallbackText(message: string, actions: ButtonAction[]
     }
     if (action.type === 'COPY') {
       return `${action.label}: ${action.code ?? ''}`.trim();
+    }
+    if (action.type === 'REPLY') {
+      return `${action.label}${action.id && action.id !== action.label ? ` (${action.id})` : ''}`.trim();
     }
     return `${action.label}: ${formatBrazilianPhoneDisplay(action.phone ?? '')}`.trim();
   });
@@ -248,6 +263,7 @@ async function sendNativeInteractive(
     bodyText: string;
     footerText?: string;
     headerTitle?: string;
+    headerImage?: { buffer: Buffer; mimeType?: string };
     buttons: Array<{ name: string; buttonParamsJson: string }>;
     flowName: string;
   },
@@ -257,19 +273,33 @@ async function sendNativeInteractive(
     throw new Error('Socket não suporta relayMessage para mensagens interativas');
   }
 
+  let header: proto.Message.InteractiveMessage.IHeader | undefined;
+  if (params.headerImage && typeof sock.waUploadToServer === 'function') {
+    const media = await prepareWAMessageMedia(
+      {
+        image: params.headerImage.buffer,
+        ...(params.headerImage.mimeType ? { mimetype: params.headerImage.mimeType } : {}),
+      },
+      { upload: sock.waUploadToServer as never }
+    );
+    header = proto.Message.InteractiveMessage.Header.create({
+      ...(params.headerTitle ? { title: params.headerTitle } : {}),
+      hasMediaAttachment: true,
+      imageMessage: media.imageMessage,
+    });
+  } else if (params.headerTitle) {
+    header = proto.Message.InteractiveMessage.Header.create({
+      title: params.headerTitle,
+      hasMediaAttachment: false,
+    });
+  }
+
   const interactiveMessage = proto.Message.InteractiveMessage.create({
     body: proto.Message.InteractiveMessage.Body.create({ text: params.bodyText }),
     ...(params.footerText
       ? { footer: proto.Message.InteractiveMessage.Footer.create({ text: params.footerText }) }
       : {}),
-    ...(params.headerTitle
-      ? {
-          header: proto.Message.InteractiveMessage.Header.create({
-            title: params.headerTitle,
-            hasMediaAttachment: false,
-          }),
-        }
-      : {}),
+    ...(header ? { header } : {}),
     nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
       buttons: params.buttons,
       messageVersion: 1,
@@ -372,6 +402,15 @@ export async function sendInteractiveWithFallback(params: {
           }),
         };
       }
+      if (a.type === 'REPLY') {
+        return {
+          name: 'quick_reply',
+          buttonParamsJson: JSON.stringify({
+            display_text: a.label,
+            id: a.id ?? a.label,
+          }),
+        };
+      }
       if (a.type === 'COPY') {
         return {
           name: 'cta_copy',
@@ -418,12 +457,24 @@ export async function sendInteractiveWithFallback(params: {
     ];
   }
 
+  const headerImageUrl =
+    typeof params.payload.headerImageUrl === 'string' && params.payload.headerImageUrl.trim()
+      ? params.payload.headerImageUrl.trim()
+      : null;
+  const headerImage = headerImageUrl ? await resolveOutboundMedia(headerImageUrl) : undefined;
+
   const sendFallback = async (): Promise<{ waMessageId: string; viaFallback: boolean }> => {
-    const sent = await params.sock.sendMessage(
-      params.jid,
-      { text: fallbackText },
-      params.quotedOptions
-    );
+    const sent = headerImage
+      ? await params.sock.sendMessage(
+          params.jid,
+          {
+            image: headerImage.buffer,
+            caption: fallbackText,
+            ...(headerImage.mimeType ? { mimetype: headerImage.mimeType } : {}),
+          },
+          params.quotedOptions
+        )
+      : await params.sock.sendMessage(params.jid, { text: fallbackText }, params.quotedOptions);
     const waMessageId = sent?.key?.id;
     if (!waMessageId) {
       throw new Error('WhatsApp não retornou messageId para o Plano B');
@@ -469,6 +520,7 @@ export async function sendInteractiveWithFallback(params: {
         bodyText: messageText,
         footerText,
         headerTitle,
+        headerImage,
         buttons: nativeButtons,
         flowName,
       },

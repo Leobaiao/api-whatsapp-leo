@@ -146,3 +146,74 @@ export interface WorkerCommandRecord {
   created_at: Date;
   completed_at: Date | null;
 }
+
+export type CampaignStatus = 'DRAFT' | 'SCHEDULED' | 'RUNNING' | 'PAUSED' | 'COMPLETED' | 'CANCELLED';
+export type CampaignMessageType = 'text' | 'image' | 'document' | 'video' | 'audio' | 'buttons';
+export type CampaignRecipientStatus =
+  | 'PENDING'
+  | 'QUEUED'
+  | 'SENT'
+  | 'FAILED'
+  | 'SKIPPED_OPTOUT'
+  | 'CANCELLED';
+
+export interface CampaignButton {
+  label: string;
+  value: string;
+}
+
+export interface CampaignRecord {
+  id: string;
+  instance_id: string;
+  name: string;
+  status: CampaignStatus;
+  message_type: CampaignMessageType;
+  template_text: string;
+  media_url: string | null;
+  media_mime: string | null;
+  media_filename: string | null;
+  buttons: CampaignButton[];
+  min_delay_sec: number;
+  max_delay_sec: number;
+  scheduled_at: Date | null;
+  window_start: string | null;
+  window_end: string | null;
+  timezone: string;
+  respect_opt_out: boolean;
+  next_dispatch_at: Date;
+  last_error: string | null;
+  started_at: Date | null;
+  completed_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface CampaignRecipientRecord {
+  id: string;
+  campaign_id: string;
+  phone: string;
+  name: string | null;
+  variables: Record<string, string>;
+  status: CampaignRecipientStatus;
+  rendered_text: string | null;
+  queue_id: string | null;
+  error_message: string | null;
+  sent_at: Date | null;
+  created_at: Date;
+}
+
+export interface CampaignCounts {
+  total: number;
+  pending: number;
+  queued: number;
+  sent: number;
+  failed: number;
+  skippedOptout: number;
+  cancelled: number;
+}
+
+export interface CampaignWithStats extends CampaignRecord {
+  instance_name: string | null;
+  instance_status: InstanceStatus | null;
+  counts: CampaignCounts;
+}

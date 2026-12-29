@@ -4,6 +4,14 @@ import { getPool, withTransaction } from './client.js';
 import {
   DEFAULT_INSTANCE_LIMITS,
   type ApiMode,
+  type CampaignButton,
+  type CampaignCounts,
+  type CampaignMessageType,
+  type CampaignRecipientRecord,
+  type CampaignRecipientStatus,
+  type CampaignRecord,
+  type CampaignStatus,
+  type CampaignWithStats,
   type DailyTestRunRecord,
   type FallbackMenuOption,
   type FallbackMenuRecord,
@@ -935,5 +943,327 @@ export class GatewayRepository {
       [id]
     );
     return rows[0] ?? null;
+  }
+
+  // ---------------- Campanhas em Massa ----------------
+
+  async createCampaign(params: {
+    id: string;
+    instanceId: string;
+    name: string;
+    status: CampaignStatus;
+    messageType: CampaignMessageType;
+    templateText: string;
+    mediaUrl?: string | null;
+    mediaMime?: string | null;
+    mediaFilename?: string | null;
+    buttons?: CampaignButton[];
+    minDelaySec: number;
+    maxDelaySec: number;
+    scheduledAt?: Date | null;
+    windowStart?: string | null;
+    windowEnd?: string | null;
+    timezone?: string;
+    respectOptOut: boolean;
+    recipients: Array<{ phone: string; name?: string | null; variables?: Record<string, string> }>;
+  }): Promise<CampaignWithStats> {
+    await withTransaction(async (client) => {
+      await client.query(
+        `INSERT INTO campaigns (
+          id, instance_id, name, status, message_type, template_text,
+          media_url, media_mime, media_filename, buttons, min_delay_sec, max_delay_sec,
+          scheduled_at, window_start, window_end, timezone, respect_opt_out,
+          started_at
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6,
+          $7, $8, $9, $10::jsonb, $11, $12,
+          $13, $14, $15, $16, $17,
+          $18
+        )`,
+        [
+          params.id,
+          params.instanceId,
+          params.name,
+          params.status,
+          params.messageType,
+          params.templateText,
+          params.mediaUrl ?? null,
+          params.mediaMime ?? null,
+          params.mediaFilename ?? null,
+          JSON.stringify(params.buttons ?? []),
+          params.minDelaySec,
+          params.maxDelaySec,
+          params.scheduledAt ?? null,
+          params.windowStart ?? null,
+          params.windowEnd ?? null,
+          params.timezone ?? 'America/Sao_Paulo',
+          params.respectOptOut,
+          params.status === 'RUNNING' ? new Date() : null,
+        ]
+      );
+
+      for (const rec of params.recipients) {
+        await client.query(
+          `INSERT INTO campaign_recipients (id, campaign_id, phone, name, variables)
+           VALUES ($1, $2, $3, $4, $5::jsonb)`,
+          [
+            crypto.randomUUID(),
+            params.id,
+            rec.phone,
+            rec.name ?? null,
+            JSON.stringify(rec.variables ?? {}),
+          ]
+        );
+      }
+    });
+
+    const created = await this.getCampaignById(params.id);
+    if (!created) throw new Error('CAMPAIGN_CREATE_FAILED');
+    return created;
+  }
+
+  private mapCampaignRow(
+    row: CampaignRecord & {
+      instance_name: string | null;
+      instance_status: InstanceStatus | null;
+      total_count: string;
+      pending_count: string;
+      queued_count: string;
+      sent_count: string;
+      failed_count: string;
+      skipped_optout_count: string;
+      cancelled_count: string;
+    }
+  ): CampaignWithStats {
+    const counts: CampaignCounts = {
+      total: Number(row.total_count ?? 0),
+      pending: Number(row.pending_count ?? 0),
+      queued: Number(row.queued_count ?? 0),
+      sent: Number(row.sent_count ?? 0),
+      failed: Number(row.failed_count ?? 0),
+      skippedOptout: Number(row.skipped_optout_count ?? 0),
+      cancelled: Number(row.cancelled_count ?? 0),
+    };
+    return {
+      id: row.id,
+      instance_id: row.instance_id,
+      name: row.name,
+      status: row.status,
+      message_type: row.message_type,
+      template_text: row.template_text,
+      media_url: row.media_url,
+      media_mime: row.media_mime,
+      media_filename: row.media_filename,
+      buttons: Array.isArray(row.buttons) ? row.buttons : [],
+      min_delay_sec: row.min_delay_sec,
+      max_delay_sec: row.max_delay_sec,
+      scheduled_at: row.scheduled_at,
+      window_start: row.window_start,
+      window_end: row.window_end,
+      timezone: row.timezone,
+      respect_opt_out: row.respect_opt_out,
+      next_dispatch_at: row.next_dispatch_at,
+      last_error: row.last_error,
+      started_at: row.started_at,
+      completed_at: row.completed_at,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      instance_name: row.instance_name,
+      instance_status: row.instance_status,
+      counts,
+    };
+  }
+
+  private readonly campaignStatsSelect = `
+    SELECT
+      c.*,
+      i.name AS instance_name,
+      i.status AS instance_status,
+      COUNT(r.id)::text AS total_count,
+      COUNT(r.id) FILTER (WHERE r.status = 'PENDING')::text AS pending_count,
+      COUNT(r.id) FILTER (WHERE r.status = 'QUEUED')::text AS queued_count,
+      COUNT(r.id) FILTER (WHERE r.status = 'SENT')::text AS sent_count,
+      COUNT(r.id) FILTER (WHERE r.status = 'FAILED')::text AS failed_count,
+      COUNT(r.id) FILTER (WHERE r.status = 'SKIPPED_OPTOUT')::text AS skipped_optout_count,
+      COUNT(r.id) FILTER (WHERE r.status = 'CANCELLED')::text AS cancelled_count
+    FROM campaigns c
+    LEFT JOIN instances i ON i.id = c.instance_id
+    LEFT JOIN campaign_recipients r ON r.campaign_id = c.id
+  `;
+
+  async listCampaigns(): Promise<CampaignWithStats[]> {
+    const { rows } = await this.pool.query(
+      `${this.campaignStatsSelect}
+       GROUP BY c.id, i.name, i.status
+       ORDER BY c.created_at DESC
+       LIMIT 100`
+    );
+    return rows.map((r) => this.mapCampaignRow(r));
+  }
+
+  async getCampaignById(id: string): Promise<CampaignWithStats | null> {
+    const { rows } = await this.pool.query(
+      `${this.campaignStatsSelect}
+       WHERE c.id = $1
+       GROUP BY c.id, i.name, i.status`,
+      [id]
+    );
+    return rows[0] ? this.mapCampaignRow(rows[0]) : null;
+  }
+
+  async listCampaignRecipients(
+    campaignId: string,
+    opts?: { status?: CampaignRecipientStatus; limit?: number; offset?: number }
+  ): Promise<CampaignRecipientRecord[]> {
+    const limit = Math.min(Math.max(opts?.limit ?? 200, 1), 5000);
+    const offset = Math.max(opts?.offset ?? 0, 0);
+    if (opts?.status) {
+      const { rows } = await this.pool.query<CampaignRecipientRecord>(
+        `SELECT * FROM campaign_recipients
+         WHERE campaign_id = $1 AND status = $2
+         ORDER BY created_at ASC
+         LIMIT $3 OFFSET $4`,
+        [campaignId, opts.status, limit, offset]
+      );
+      return rows;
+    }
+    const { rows } = await this.pool.query<CampaignRecipientRecord>(
+      `SELECT * FROM campaign_recipients
+       WHERE campaign_id = $1
+       ORDER BY created_at ASC
+       LIMIT $2 OFFSET $3`,
+      [campaignId, limit, offset]
+    );
+    return rows;
+  }
+
+  async updateCampaignStatus(id: string, status: CampaignStatus, lastError: string | null = null): Promise<void> {
+    await this.pool.query(
+      `UPDATE campaigns
+       SET status = $2,
+           last_error = $3,
+           started_at = CASE WHEN $2 = 'RUNNING' AND started_at IS NULL THEN NOW() ELSE started_at END,
+           completed_at = CASE WHEN $2 IN ('COMPLETED', 'CANCELLED') THEN NOW() ELSE completed_at END,
+           next_dispatch_at = CASE WHEN $2 = 'RUNNING' THEN NOW() ELSE next_dispatch_at END,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [id, status, lastError]
+    );
+  }
+
+  async cancelCampaign(id: string): Promise<void> {
+    await withTransaction(async (client) => {
+      await client.query(
+        `UPDATE campaigns
+         SET status = 'CANCELLED', completed_at = NOW(), updated_at = NOW()
+         WHERE id = $1`,
+        [id]
+      );
+      await client.query(
+        `UPDATE message_queue mq
+         SET status = 'CANCELLED', error_message = 'Campanha cancelada', processed_at = NOW()
+         FROM campaign_recipients cr
+         WHERE cr.campaign_id = $1 AND cr.queue_id = mq.id AND mq.status = 'PENDING'`,
+        [id]
+      );
+      await client.query(
+        `UPDATE campaign_recipients
+         SET status = 'CANCELLED', error_message = 'Campanha cancelada'
+         WHERE campaign_id = $1 AND status IN ('PENDING', 'QUEUED')
+           AND (queue_id IS NULL OR EXISTS (
+             SELECT 1 FROM message_queue mq WHERE mq.id = campaign_recipients.queue_id AND mq.status = 'CANCELLED'
+           ))`,
+        [id]
+      );
+    });
+  }
+
+  async deleteCampaign(id: string): Promise<boolean> {
+    const res = await this.pool.query(`DELETE FROM campaigns WHERE id = $1`, [id]);
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async promoteDueScheduledCampaigns(): Promise<number> {
+    const res = await this.pool.query(
+      `UPDATE campaigns
+       SET status = 'RUNNING',
+           started_at = COALESCE(started_at, NOW()),
+           next_dispatch_at = NOW(),
+           updated_at = NOW()
+       WHERE status = 'SCHEDULED' AND (scheduled_at IS NULL OR scheduled_at <= NOW())`
+    );
+    return res.rowCount ?? 0;
+  }
+
+  async syncCampaignRecipientsFromQueue(): Promise<void> {
+    await this.pool.query(
+      `UPDATE campaign_recipients cr
+       SET status = mq.status,
+           error_message = mq.error_message,
+           sent_at = CASE WHEN mq.status = 'SENT' THEN COALESCE(mq.processed_at, NOW()) ELSE cr.sent_at END
+       FROM message_queue mq
+       WHERE cr.queue_id = mq.id
+         AND cr.status = 'QUEUED'
+         AND mq.status IN ('SENT', 'FAILED', 'CANCELLED')`
+    );
+
+    await this.pool.query(
+      `UPDATE campaigns c
+       SET status = 'COMPLETED',
+           completed_at = COALESCE(c.completed_at, NOW()),
+           updated_at = NOW()
+       WHERE c.status = 'RUNNING'
+         AND NOT EXISTS (
+           SELECT 1 FROM campaign_recipients r
+           WHERE r.campaign_id = c.id AND r.status IN ('PENDING', 'QUEUED')
+         )`
+    );
+  }
+
+  async listRunnableCampaigns(): Promise<CampaignRecord[]> {
+    const { rows } = await this.pool.query<CampaignRecord>(
+      `SELECT * FROM campaigns
+       WHERE status = 'RUNNING' AND next_dispatch_at <= NOW()
+       ORDER BY next_dispatch_at ASC`
+    );
+    return rows;
+  }
+
+  async popNextPendingCampaignRecipient(campaignId: string): Promise<CampaignRecipientRecord | null> {
+    const { rows } = await this.pool.query<CampaignRecipientRecord>(
+      `SELECT * FROM campaign_recipients
+       WHERE campaign_id = $1 AND status = 'PENDING'
+       ORDER BY created_at ASC
+       LIMIT 1`,
+      [campaignId]
+    );
+    return rows[0] ?? null;
+  }
+
+  async markCampaignRecipientSkippedOptOut(recipientId: string): Promise<void> {
+    await this.pool.query(
+      `UPDATE campaign_recipients
+       SET status = 'SKIPPED_OPTOUT', error_message = 'Contato em opt-out (SAIR/PARAR)'
+       WHERE id = $1`,
+      [recipientId]
+    );
+  }
+
+  async markCampaignRecipientQueued(recipientId: string, queueId: string, renderedText: string): Promise<void> {
+    await this.pool.query(
+      `UPDATE campaign_recipients
+       SET status = 'QUEUED', queue_id = $2, rendered_text = $3
+       WHERE id = $1`,
+      [recipientId, queueId, renderedText]
+    );
+  }
+
+  async setCampaignNextDispatch(campaignId: string, nextDispatchAt: Date, lastError: string | null = null): Promise<void> {
+    await this.pool.query(
+      `UPDATE campaigns
+       SET next_dispatch_at = $2, last_error = $3, updated_at = NOW()
+       WHERE id = $1`,
+      [campaignId, nextDispatchAt, lastError]
+    );
   }
 }

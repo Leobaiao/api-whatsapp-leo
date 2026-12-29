@@ -5,6 +5,7 @@ import { getEnv } from './config/env.js';
 import { GatewayRepository } from './db/repositories.js';
 import { createAdminRouter } from './http/admin.routes.js';
 import { createAltApiInstanceRouter, createAltApiMessagesRouter } from './http/altapi.routes.js';
+import { createCampaignsAdminRouter, createCampaignUiRouter } from './http/campaigns.routes.js';
 import { createInstanceRouter } from './http/instance.routes.js';
 import { createMediaRouter } from './http/media.routes.js';
 import {
@@ -15,6 +16,7 @@ import {
   requestLoggerMiddleware,
   requireAdminToken,
 } from './http/middlewares.js';
+import { CampaignDispatcherJob } from './jobs/campaigns.js';
 import { DailyRobotJob } from './jobs/daily-robot.js';
 import { createLabRouter } from './lab/lab.routes.js';
 import { QueueCoordinator } from './queue/worker.js';
@@ -29,6 +31,7 @@ export function createApp(deps: {
   webhookDispatcher: WebhookDispatcher;
   multiWorker?: MultiWorkerCoordinator;
   dailyRobot?: DailyRobotJob;
+  campaignJob?: CampaignDispatcherJob;
 }) {
   const env = getEnv();
   const app = express();
@@ -47,6 +50,15 @@ export function createApp(deps: {
   app.get('/health', (_req, res) => {
     res.json({ ok: true, service: 'whatsapp-gateway', workerId: env.WORKER_ID });
   });
+
+  app.use(
+    '/admin/campaigns',
+    requireAdminToken,
+    createCampaignsAdminRouter({
+      repo: deps.repo,
+      campaignJob: deps.campaignJob,
+    })
+  );
 
   app.use(
     '/admin',
@@ -95,6 +107,7 @@ export function createApp(deps: {
   );
 
   app.use('/media', createMediaRouter(deps.repo));
+  app.use('/campaigns', createCampaignUiRouter());
 
   if (env.ENABLE_LAB) {
     app.use(
