@@ -222,6 +222,9 @@ CREATE INDEX IF NOT EXISTS idx_campaign_recipients_queue
     ON campaign_recipients (queue_id)
     WHERE queue_id IS NOT NULL;
 
+ALTER TABLE campaign_recipients ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
+ALTER TABLE campaign_recipients ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
+
 CREATE TABLE IF NOT EXISTS media_files (
     id UUID PRIMARY KEY,
     instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,

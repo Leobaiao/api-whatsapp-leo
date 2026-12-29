@@ -65,6 +65,8 @@
     .badge.CANCELLED { background: #7f1d1d; color: #fca5a5; }
     .badge.DRAFT { background: #334155; color: #cbd5e1; }
     .badge.SENT { background: #064e3b; color: #6ee7b7; }
+    .badge.DELIVERED { background: #1e293b; border: 1px solid #64748b; color: #e2e8f0; }
+    .badge.READ { background: #0c4a6e; color: #38bdf8; }
     .badge.QUEUED { background: #1e3a8a; color: #93c5fd; }
     .badge.PENDING { background: #334155; color: #cbd5e1; }
     .badge.FAILED { background: #7f1d1d; color: #fca5a5; }
@@ -303,7 +305,9 @@
       <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
         <select id="detailStatusFilter" onchange="reloadDetailRecipients()">
           <option value="ALL">Todos os status</option>
-          <option value="SENT">Enviadas (SENT)</option>
+          <option value="READ">Lidas (READ ✓✓)</option>
+          <option value="DELIVERED">Entregues (DELIVERED ✓✓)</option>
+          <option value="SENT">Enviadas (SENT ✓)</option>
           <option value="QUEUED">Na Fila (QUEUED)</option>
           <option value="PENDING">Pendentes (PENDING)</option>
           <option value="FAILED">Falhas (FAILED)</option>
@@ -319,6 +323,7 @@
               <th>Telefone</th>
               <th>Nome</th>
               <th>Status</th>
+              <th>Entregue / Lido</th>
               <th>Mensagem Renderizada</th>
               <th>Erro / Detalhe</th>
             </tr>
@@ -408,11 +413,16 @@
       const { campaigns } = await api('/admin/campaigns');
       const activeCount = campaigns.filter((c) => c.status === 'RUNNING' || c.status === 'SCHEDULED').length;
       const totalSent = campaigns.reduce((acc, c) => acc + c.counts.sent, 0);
+      const totalDelivered = campaigns.reduce((acc, c) => acc + (c.counts.delivered || 0), 0);
+      const totalRead = campaigns.reduce((acc, c) => acc + (c.counts.read || 0), 0);
       const totalFailed = campaigns.reduce((acc, c) => acc + c.counts.failed, 0);
 
       document.getElementById('globalStats').innerHTML =
         `<strong>${campaigns.length}</strong> campanhas · <strong>${activeCount}</strong> ativas/agendadas · ` +
-        `<span style="color:var(--accent)">${totalSent} enviadas</span> · <span style="color:var(--danger)">${totalFailed} falhas</span>`;
+        `<span style="color:var(--accent)">${totalSent} enviadas</span> · ` +
+        `<span style="color:#e2e8f0">✓✓ ${totalDelivered} entregues</span> · ` +
+        `<span style="color:#38bdf8">✓✓ ${totalRead} lidas</span> · ` +
+        `<span style="color:var(--danger)">${totalFailed} falhas</span>`;
 
       const container = document.getElementById('campaignsList');
       if (!campaigns.length) {
@@ -454,6 +464,8 @@
               <div class="muted" style="display:flex; gap:14px; flex-wrap:wrap;">
                 <span>Progresso: <strong>${done}/${c.counts.total}</strong> (${pct}%)</span>
                 <span style="color:var(--accent)">Enviadas: <strong>${c.counts.sent}</strong></span>
+                <span style="color:#e2e8f0">✓✓ Entregues: <strong>${c.counts.delivered || 0}</strong></span>
+                <span style="color:#38bdf8">✓✓ Lidas: <strong>${c.counts.read || 0}</strong></span>
                 <span style="color:#93c5fd">Na fila: <strong>${c.counts.queued}</strong></span>
                 <span>Pendentes: <strong>${c.counts.pending}</strong></span>
                 <span style="color:var(--danger)">Falhas: <strong>${c.counts.failed}</strong></span>
@@ -531,17 +543,22 @@
         const { campaign, recipients } = await api(`/admin/campaigns/${currentDetailCampaignId}?status=${encodeURIComponent(st)}&limit=300`);
         document.getElementById('detailTitle').textContent = campaign.name;
         document.getElementById('detailSubtitle').textContent =
-          `Status: ${campaign.status} · Enviadas: ${campaign.counts.sent}/${campaign.counts.total} · Falhas: ${campaign.counts.failed}`;
+          `Status: ${campaign.status} · Enviadas: ${campaign.counts.sent}/${campaign.counts.total} · Entregues: ${campaign.counts.delivered || 0} · Lidas: ${campaign.counts.read || 0} · Falhas: ${campaign.counts.failed}`;
 
+        const fmtTime = (iso) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-');
         document.getElementById('detailRecipientsBody').innerHTML = recipients.map((r) => `
           <tr>
             <td><code>${esc(r.phone)}</code></td>
             <td>${esc(r.name || '-')}</td>
             <td><span class="badge ${r.status}">${r.status}</span></td>
+            <td class="muted" style="white-space:nowrap;">
+              ${r.delivered_at ? `✓✓ ${fmtTime(r.delivered_at)}` : '—'}
+              ${r.read_at ? `<br><span style="color:#38bdf8">👁 ${fmtTime(r.read_at)}</span>` : ''}
+            </td>
             <td style="max-width:320px; white-space:pre-wrap;">${esc(r.rendered_text || '-')}</td>
             <td style="color:var(--danger);">${esc(r.error_message || '')}</td>
           </tr>
-        `).join('') || '<tr><td colspan="5" class="muted">Nenhum destinatário neste filtro.</td></tr>';
+        `).join('') || '<tr><td colspan="6" class="muted">Nenhum destinatário neste filtro.</td></tr>';
       } catch (err) {
         showToast(err.message, true);
       }

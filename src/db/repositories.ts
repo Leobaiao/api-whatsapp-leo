@@ -479,7 +479,7 @@ export class GatewayRepository {
     status: 'DELIVERED' | 'READ' | 'FAILED',
     errorMessage?: string | null
   ): Promise<{ phone: string; chat_id: string } | null> {
-    const { rows } = await this.pool.query<{ phone: string; chat_id: string }>(
+    const { rows } = await this.pool.query<{ phone: string; chat_id: string; queue_id: string | null }>(
       `UPDATE messages
        SET status = CASE
              WHEN status = 'READ' AND $3 = 'DELIVERED' THEN status
@@ -488,10 +488,34 @@ export class GatewayRepository {
            error_message = COALESCE($4, error_message),
            updated_at = NOW()
        WHERE instance_id = $1 AND wa_message_id = $2
-       RETURNING phone, chat_id`,
+       RETURNING phone, chat_id, queue_id`,
       [instanceId, waMessageId, status, errorMessage ?? null]
     );
-    return rows[0] ?? null;
+    const row = rows[0];
+    if (!row) return null;
+
+    if (row.queue_id) {
+      await this.pool.query(
+        `UPDATE campaign_recipients
+         SET status = CASE
+               WHEN status = 'READ' AND $2::varchar = 'DELIVERED' THEN status
+               ELSE $2::varchar
+             END,
+             delivered_at = CASE
+               WHEN $2::varchar IN ('DELIVERED', 'READ') THEN COALESCE(delivered_at, NOW())
+               ELSE delivered_at
+             END,
+             read_at = CASE
+               WHEN $2::varchar = 'READ' THEN COALESCE(read_at, NOW())
+               ELSE read_at
+             END,
+             error_message = COALESCE($3, error_message)
+         WHERE queue_id = $1`,
+        [row.queue_id, status, errorMessage ?? null]
+      );
+    }
+
+    return { phone: row.phone, chat_id: row.chat_id };
   }
 
   async getRecentSendStats(instanceId: string, windowSize = 50): Promise<{ total: number; failed: number }> {
@@ -1059,6 +1083,8 @@ export class GatewayRepository {
       pending_count: string;
       queued_count: string;
       sent_count: string;
+      delivered_count: string;
+      read_count: string;
       failed_count: string;
       skipped_optout_count: string;
       cancelled_count: string;
@@ -1069,6 +1095,8 @@ export class GatewayRepository {
       pending: Number(row.pending_count ?? 0),
       queued: Number(row.queued_count ?? 0),
       sent: Number(row.sent_count ?? 0),
+      delivered: Number(row.delivered_count ?? 0),
+      read: Number(row.read_count ?? 0),
       failed: Number(row.failed_count ?? 0),
       skippedOptout: Number(row.skipped_optout_count ?? 0),
       cancelled: Number(row.cancelled_count ?? 0),
@@ -1111,7 +1139,9 @@ export class GatewayRepository {
       COUNT(r.id)::text AS total_count,
       COUNT(r.id) FILTER (WHERE r.status = 'PENDING')::text AS pending_count,
       COUNT(r.id) FILTER (WHERE r.status = 'QUEUED')::text AS queued_count,
-      COUNT(r.id) FILTER (WHERE r.status = 'SENT')::text AS sent_count,
+      COUNT(r.id) FILTER (WHERE r.status IN ('SENT', 'DELIVERED', 'READ'))::text AS sent_count,
+      COUNT(r.id) FILTER (WHERE r.status IN ('DELIVERED', 'READ'))::text AS delivered_count,
+      COUNT(r.id) FILTER (WHERE r.status = 'READ')::text AS read_count,
       COUNT(r.id) FILTER (WHERE r.status = 'FAILED')::text AS failed_count,
       COUNT(r.id) FILTER (WHERE r.status = 'SKIPPED_OPTOUT')::text AS skipped_optout_count,
       COUNT(r.id) FILTER (WHERE r.status = 'CANCELLED')::text AS cancelled_count
@@ -1234,6 +1264,28 @@ export class GatewayRepository {
        WHERE cr.queue_id = mq.id
          AND cr.status = 'QUEUED'
          AND mq.status IN ('SENT', 'FAILED', 'CANCELLED')`
+    );
+
+    await this.pool.query(
+      `UPDATE campaign_recipients cr
+       SET status = CASE
+             WHEN cr.status = 'READ' AND m.status = 'DELIVERED' THEN cr.status
+             ELSE m.status
+           END,
+           delivered_at = CASE
+             WHEN m.status IN ('DELIVERED', 'READ') THEN COALESCE(cr.delivered_at, m.updated_at, NOW())
+             ELSE cr.delivered_at
+           END,
+           read_at = CASE
+             WHEN m.status = 'READ' THEN COALESCE(cr.read_at, m.updated_at, NOW())
+             ELSE cr.read_at
+           END,
+           error_message = COALESCE(m.error_message, cr.error_message)
+       FROM messages m
+       WHERE cr.queue_id = m.queue_id
+         AND cr.status IN ('QUEUED', 'SENT', 'DELIVERED')
+         AND m.status IN ('DELIVERED', 'READ', 'FAILED')
+         AND m.status <> cr.status`
     );
 
     await this.pool.query(

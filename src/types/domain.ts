@@ -153,6 +153,8 @@ export type CampaignRecipientStatus =
   | 'PENDING'
   | 'QUEUED'
   | 'SENT'
+  | 'DELIVERED'
+  | 'READ'
   | 'FAILED'
   | 'SKIPPED_OPTOUT'
   | 'CANCELLED';
@@ -199,6 +201,8 @@ export interface CampaignRecipientRecord {
   queue_id: string | null;
   error_message: string | null;
   sent_at: Date | null;
+  delivered_at: Date | null;
+  read_at: Date | null;
   created_at: Date;
 }
 
@@ -207,6 +211,8 @@ export interface CampaignCounts {
   pending: number;
   queued: number;
   sent: number;
+  delivered: number;
+  read: number;
   failed: number;
   skippedOptout: number;
   cancelled: number;

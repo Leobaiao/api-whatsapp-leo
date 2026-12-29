@@ -351,13 +351,15 @@ export function createCampaignsAdminRouter(params: {
         return;
       }
       const recipients = await repo.listCampaignRecipients(campaign.id, { limit: 5000 });
-      const header = ['phone', 'name', 'status', 'sent_at', 'error_message', 'rendered_text'].join(';');
+      const header = ['phone', 'name', 'status', 'sent_at', 'delivered_at', 'read_at', 'error_message', 'rendered_text'].join(';');
       const rows = recipients.map((r) =>
         [
           csvEscape(r.phone),
           csvEscape(r.name),
           csvEscape(r.status),
           csvEscape(r.sent_at ? new Date(r.sent_at).toISOString() : ''),
+          csvEscape(r.delivered_at ? new Date(r.delivered_at).toISOString() : ''),
+          csvEscape(r.read_at ? new Date(r.read_at).toISOString() : ''),
           csvEscape(r.error_message),
           csvEscape(r.rendered_text),
         ].join(';')
