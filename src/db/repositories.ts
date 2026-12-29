@@ -550,6 +550,31 @@ export class GatewayRepository {
     return rows[0]?.count ?? 0;
   }
 
+  async recordUploadedMedia(params: {
+    id: string;
+    instanceId: string;
+    mediaPath: string;
+    mediaStorage: 'local' | 's3';
+    mediaMime: string;
+    mediaFilename: string;
+    mediaSize: number;
+  }): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO media_files (id, instance_id, media_path, media_storage, media_mime, media_filename, media_size)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        params.id,
+        params.instanceId,
+        params.mediaPath,
+        params.mediaStorage,
+        params.mediaMime,
+        params.mediaFilename,
+        params.mediaSize,
+      ]
+    );
+  }
+
   async getMediaPathById(mediaId: string): Promise<{
     media_path: string;
     media_storage: string;
@@ -565,6 +590,10 @@ export class GatewayRepository {
       `SELECT media_path, media_storage, media_mime, media_filename
        FROM messages
        WHERE media_id = $1 AND media_path IS NOT NULL
+       UNION ALL
+       SELECT media_path, media_storage, media_mime, media_filename
+       FROM media_files
+       WHERE id = $1
        LIMIT 1`,
       [mediaId]
     );
@@ -1140,11 +1169,11 @@ export class GatewayRepository {
   async updateCampaignStatus(id: string, status: CampaignStatus, lastError: string | null = null): Promise<void> {
     await this.pool.query(
       `UPDATE campaigns
-       SET status = $2,
+       SET status = $2::varchar,
            last_error = $3,
-           started_at = CASE WHEN $2 = 'RUNNING' AND started_at IS NULL THEN NOW() ELSE started_at END,
-           completed_at = CASE WHEN $2 IN ('COMPLETED', 'CANCELLED') THEN NOW() ELSE completed_at END,
-           next_dispatch_at = CASE WHEN $2 = 'RUNNING' THEN NOW() ELSE next_dispatch_at END,
+           started_at = CASE WHEN $2::varchar = 'RUNNING' AND started_at IS NULL THEN NOW() ELSE started_at END,
+           completed_at = CASE WHEN $2::varchar IN ('COMPLETED', 'CANCELLED') THEN NOW() ELSE completed_at END,
+           next_dispatch_at = CASE WHEN $2::varchar = 'RUNNING' THEN NOW() ELSE next_dispatch_at END,
            updated_at = NOW()
        WHERE id = $1`,
       [id, status, lastError]

@@ -138,6 +138,16 @@ export function createCampaignsAdminRouter(params: {
         permanentPublic: true,
       });
 
+      await repo.recordUploadedMedia({
+        id: saved.mediaId,
+        instanceId: parsed.data.instanceId,
+        mediaPath: saved.filePath,
+        mediaStorage: saved.storage,
+        mediaMime: saved.mimeType,
+        mediaFilename: saved.fileName,
+        mediaSize: saved.size,
+      });
+
       res.status(201).json({
         url: saved.url,
         mimeType: saved.mimeType,

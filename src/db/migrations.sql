@@ -221,3 +221,14 @@ CREATE INDEX IF NOT EXISTS idx_campaign_recipients_pending
 CREATE INDEX IF NOT EXISTS idx_campaign_recipients_queue
     ON campaign_recipients (queue_id)
     WHERE queue_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS media_files (
+    id UUID PRIMARY KEY,
+    instance_id UUID NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+    media_path TEXT NOT NULL,
+    media_storage VARCHAR(20) NOT NULL DEFAULT 'local',
+    media_mime VARCHAR(120),
+    media_filename VARCHAR(255),
+    media_size BIGINT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
