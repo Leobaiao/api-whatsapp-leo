@@ -94,6 +94,39 @@
     }
     .toast.err { background: #7f1d1d; border-color: var(--danger); }
     .toast.show { display: block; }
+    .wa-phone-mock {
+      background: #0b141a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      background-image: radial-gradient(rgba(255,255,255,0.03) 1px, transparent 0);
+      background-size: 16px 16px;
+    }
+    .wa-bubble-wrap { max-width: 320px; margin-left: auto; }
+    .wa-bubble {
+      background: #005c4b;
+      color: #e9edef;
+      border-radius: 10px 0 10px 10px;
+      overflow: hidden;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+      font-size: 0.88rem;
+    }
+    .wa-bubble-media { width: 100%; max-height: 190px; object-fit: cover; display: block; background: #111b21; }
+    .wa-bubble-doc {
+      background: rgba(0,0,0,0.22); margin: 6px; padding: 10px; border-radius: 8px;
+      display: flex; align-items: center; gap: 10px; font-size: 0.84rem;
+    }
+    .wa-bubble-body { padding: 8px 10px 6px; white-space: pre-wrap; word-break: break-word; }
+    .wa-bubble-meta {
+      text-align: right; font-size: 0.7rem; color: rgba(233,237,239,0.7);
+      padding: 0 10px 6px;
+    }
+    .wa-btn-stack { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
+    .wa-btn-item {
+      background: #1f2c34; color: #53bdeb; text-align: center; padding: 9px 10px;
+      border-radius: 8px; font-size: 0.84rem; font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.28);
+    }
   </style>
 </head>
 <body>
@@ -173,7 +206,7 @@
             <button type="button" class="chip-btn" onclick="insertToken('{Olá|Oi|Bom dia}')">+ {Olá|Oi|Bom dia}</button>
             <button type="button" class="chip-btn" onclick="insertToken('{Tudo bem?|Como vai?}')">+ {Tudo bem?|Como vai?}</button>
           </div>
-          <textarea id="cTemplate" rows="6" placeholder="{Olá|Oi} {{nome}}, tudo bem? Temos uma novidade para você!"></textarea>
+          <textarea id="cTemplate" rows="6" oninput="updateLivePreview()" placeholder="{Olá|Oi} {{nome}}, tudo bem? Temos uma novidade para você!"></textarea>
           <div style="display:flex; gap:8px; margin-top:8px; align-items:center;">
             <button type="button" class="secondary sm" onclick="previewTemplate()">Pré-visualizar Variação</button>
             <span class="muted">Testa spintax + variáveis do 1º contato válido</span>
@@ -218,8 +251,20 @@
         </label>
       </div>
 
-      <div class="card">
-        <h2>2. Contatos (só precisa do telefone)</h2>
+      <div>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
+            <h2 style="margin:0;">👁️ Prévia no WhatsApp</h2>
+            <button type="button" class="secondary sm" onclick="updateLivePreview()">Sortear variação</button>
+          </div>
+          <div class="wa-phone-mock">
+            <div class="wa-bubble-wrap" id="waLivePreview"></div>
+          </div>
+          <div id="waPreviewHint" class="muted" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="card">
+          <h2>2. Contatos (só precisa do telefone)</h2>
         <div class="field">
           <label>Importar arquivo CSV (<code>;</code> ou <code>,</code> — ou TXT com 1 telefone por linha)</label>
           <input id="csvFileInput" type="file" accept=".csv,.txt" onchange="handleCsvFile(this)" />
@@ -234,6 +279,7 @@
             <thead><tr><th>Telefone</th><th>Nome</th><th>Variáveis</th></tr></thead>
             <tbody id="parsedPreviewBody"></tbody>
           </table>
+        </div>
         </div>
       </div>
     </div>
@@ -519,6 +565,7 @@
       };
       document.getElementById('mediaLabel').textContent = labels[type] || 'URL da Mídia';
       updateMediaPreview();
+      updateLivePreview();
     }
 
     function updateMediaPreview() {
@@ -531,17 +578,98 @@
       } else {
         img.style.display = 'none';
       }
+      updateLivePreview();
+    }
+
+    function renderLocalTemplate(tpl, rec) {
+      const vars = {};
+      for (const [k, v] of Object.entries(rec.variables || {})) {
+        vars[k.toLowerCase()] = String(v ?? '');
+      }
+      vars.nome = rec.name || vars.nome || '';
+      vars.name = vars.nome;
+      vars.telefone = rec.phone || '5511999999999';
+      vars.phone = vars.telefone;
+      let out = String(tpl || '').replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (_m, k) => vars[k.toLowerCase()] ?? '');
+      for (let i = 0; i < 4; i++) {
+        let changed = false;
+        out = out.replace(/(?<!\{)\{([^{}]+)\}(?!\})/g, (_m, g) => {
+          if (!g.includes('|')) return '{' + g + '}';
+          changed = true;
+          const opts = g.split('|');
+          return opts[Math.floor(Math.random() * opts.length)] || '';
+        });
+        if (!changed) break;
+      }
+      return out.trim();
+    }
+
+    function updateLivePreview() {
+      const box = document.getElementById('waLivePreview');
+      const hint = document.getElementById('waPreviewHint');
+      if (!box) return;
+
+      const type = document.getElementById('cType').value;
+      const mediaUrl = document.getElementById('cMediaUrl').value.trim();
+      const mediaName = document.getElementById('cMediaUrl').dataset.filename || 'arquivo';
+      const tpl = document.getElementById('cTemplate').value;
+      const sample = parsedRecipients[0] || { phone: '5511999999999', name: 'Maria', variables: {} };
+      const bodyText = renderLocalTemplate(tpl, sample);
+      const validBtns = type === 'buttons'
+        ? campaignButtons
+            .map((b) => ({
+              label: renderLocalTemplate(b.label, sample),
+              value: renderLocalTemplate(b.value, sample),
+            }))
+            .filter((b) => b.label && b.value)
+        : [];
+
+      let mediaHtml = '';
+      if ((type === 'buttons' || type === 'image') && mediaUrl) {
+        mediaHtml = `<img class="wa-bubble-media" src="${esc(mediaUrl)}" alt="Imagem da campanha" onerror="this.style.display='none'" />`;
+      } else if (type === 'image' && !mediaUrl) {
+        mediaHtml = `<div class="wa-bubble-doc">🖼️ <span>Aguardando imagem...</span></div>`;
+      } else if (type === 'document') {
+        mediaHtml = `<div class="wa-bubble-doc">📄 <span>${esc(mediaName || 'documento.pdf')}</span></div>`;
+      } else if (type === 'video') {
+        mediaHtml = `<div class="wa-bubble-doc">🎬 <span>Vídeo MP4${mediaUrl ? ' anexado' : ' (aguardando URL/upload)'}</span></div>`;
+      } else if (type === 'audio') {
+        mediaHtml = `<div class="wa-bubble-doc">🎤 <span>Nota de voz (OGG/Opus)</span></div>`;
+      }
+
+      const textHtml = type !== 'audio'
+        ? `<div class="wa-bubble-body">${esc(bodyText || (type === 'text' ? 'Digite o texto da campanha...' : ''))}</div>`
+        : '';
+
+      const btnsHtml = validBtns.length
+        ? `<div class="wa-btn-stack">${validBtns.map((b) => {
+            const isUrl = /^https?:\/\//i.test(b.value);
+            return `<div class="wa-btn-item">${isUrl ? '🔗' : '↩️'} ${esc(b.label)}</div>`;
+          }).join('')}</div>`
+        : '';
+
+      box.innerHTML = `
+        <div class="wa-bubble">
+          ${mediaHtml}
+          ${textHtml}
+          <div class="wa-bubble-meta">${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} ✓✓</div>
+        </div>
+        ${btnsHtml}
+      `;
+
+      hint.textContent = `Simulando para ${sample.name ? sample.name + ' (' + sample.phone + ')' : sample.phone} · Formato: ${type}`;
     }
 
     function renderButtonsEditor() {
       const el = document.getElementById('buttonsContainer');
       el.innerHTML = campaignButtons.map((b, i) => `
         <div style="display:flex; gap:8px; margin-bottom:6px; align-items:center; flex-wrap:wrap;">
-          <input style="flex:1; min-width:140px;" value="${esc(b.label)}" placeholder="Nome do botão (ex: Acessar site)" oninput="campaignButtons[${i}].label = this.value" />
-          <input style="flex:1.4; min-width:180px;" value="${esc(b.value)}" placeholder="Conteúdo (https://... ou texto resposta)" oninput="campaignButtons[${i}].value = this.value" />
+          <input style="flex:1; min-width:140px;" value="${esc(b.label)}" placeholder="Nome do botão (ex: Acessar site)" oninput="campaignButtons[${i}].label = this.value; updateLivePreview()" />
+          <input style="flex:1.4; min-width:180px;" value="${esc(b.value)}" placeholder="Conteúdo (https://... ou texto resposta)" oninput="campaignButtons[${i}].value = this.value; updateLivePreview()" />
           <button type="button" class="danger sm" onclick="removeButtonRow(${i})">X</button>
         </div>
       `).join('') || '<div class="muted">Nenhum botão adicionado.</div>';
+      updateLivePreview();
     }
 
     function addButtonRow() {
@@ -562,6 +690,7 @@
       ta.value = ta.value.slice(0, start) + token + ta.value.slice(end);
       ta.focus();
       ta.selectionStart = ta.selectionEnd = start + token.length;
+      updateLivePreview();
     }
 
     async function uploadCampaignMedia() {
@@ -703,6 +832,7 @@
           <td class="muted">${esc(JSON.stringify(r.variables))}</td>
         </tr>
       `).join('');
+      updateLivePreview();
     }
 
     async function previewTemplate() {
