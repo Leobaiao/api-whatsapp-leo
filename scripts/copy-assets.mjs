@@ -22,5 +22,6 @@ function copyDir(srcDir, destDir) {
 
 copyFile('src/db/migrations.sql', 'dist/db/migrations.sql');
 copyDir('src/ui/public', 'dist/ui/public');
+copyDir('src/docs/public', 'dist/docs/public');
 copyDir('src/lab/public', 'dist/lab/public');
 copyDir('src/campaigns/public', 'dist/campaigns/public');

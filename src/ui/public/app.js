@@ -147,6 +147,7 @@
           <nav class="topbar-nav" aria-label="Navegação principal">
             ${navItem('lab', '/lab', 'Lab')}
             ${navItem('campaigns', '/campaigns', 'Campanhas')}
+            ${navItem('docs', '/docs', 'Docs')}
             ${navItem('roteiro', '/lab/altdesk-tests', 'Roteiro')}
             <button type="button" id="uiThemeToggle" class="secondary icon-btn" title="Alternar tema">
               ${theme === 'light' ? '🌙' : '☀️'}

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>API Docs — WhatsApp Gateway (AltAPI v1)</title>
+  <script>
+    (function () {
+      const saved = localStorage.getItem('wa_ui_theme');
+      const theme = saved === 'light' || saved === 'dark'
+        ? saved
+        : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+  <style>
+    :root, [data-theme="dark"] {
+      --nav-bg: #0f172a;
+      --nav-border: #2a3952;
+      --nav-text: #f1f5f9;
+      --nav-muted: #94a3b8;
+      --nav-btn-bg: #151f32;
+      --nav-active: #3b82f6;
+      --nav-active-ink: #ffffff;
+    }
+    [data-theme="light"] {
+      --nav-bg: #ffffff;
+      --nav-border: #cbd5e1;
+      --nav-text: #0f172a;
+      --nav-muted: #475569;
+      --nav-btn-bg: #f1f5f9;
+      --nav-active: #2563eb;
+      --nav-active-ink: #ffffff;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { margin: 0; padding: 0; background: var(--nav-bg); color: var(--nav-text); }
+    .gw-nav {
+      position: sticky;
+      top: 0;
+      z-index: 999;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: var(--nav-bg);
+      border-bottom: 1px solid var(--nav-border);
+    }
+    .gw-nav-title { font-weight: 700; font-size: 0.95rem; }
+    .gw-nav-links { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .gw-link {
+      text-decoration: none;
+      color: var(--nav-muted);
+      background: var(--nav-btn-bg);
+      border: 1px solid var(--nav-border);
+      padding: 5px 11px;
+      border-radius: 7px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .gw-link.active {
+      background: var(--nav-active);
+      color: var(--nav-active-ink);
+      border-color: var(--nav-active);
+    }
+    .gw-link:hover { color: var(--nav-text); }
+    .gw-link.active:hover { color: var(--nav-active-ink); }
+    @media (max-width: 640px) {
+      .gw-nav { padding: 8px 12px; }
+      .gw-nav-links { width: 100%; }
+      .gw-link { flex: 1; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="gw-nav" aria-label="Navegação do Gateway">
+    <div class="gw-nav-title">WhatsApp Gateway — Referência OpenAPI 3.1</div>
+    <div class="gw-nav-links">
+      <a class="gw-link" href="/lab">Lab</a>
+      <a class="gw-link" href="/campaigns">Campanhas</a>
+      <a class="gw-link active" href="/docs">Docs</a>
+      <a class="gw-link" href="/lab/altdesk-tests">Roteiro</a>
+      <a class="gw-link" href="/openapi.json" target="_blank" rel="noreferrer">openapi.json</a>
+    </div>
+  </nav>
+
+  <script
+    id="api-reference"
+    data-url="/openapi.json"
+    data-configuration='{"theme":"kepler","layout":"modern","hideModels":false}'
+  ></script>
+  <script>
+    (function () {
+      const ref = document.getElementById('api-reference');
+      const isDark = document.documentElement.dataset.theme !== 'light';
+      ref.setAttribute(
+        'data-configuration',
+        JSON.stringify({ theme: 'kepler', layout: 'modern', darkMode: isDark })
+      );
+    })();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+</body>
+</html>

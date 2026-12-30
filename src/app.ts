@@ -9,6 +9,7 @@ import { GatewayRepository } from './db/repositories.js';
 import { createAdminRouter } from './http/admin.routes.js';
 import { createAltApiInstanceRouter, createAltApiMessagesRouter } from './http/altapi.routes.js';
 import { createCampaignsAdminRouter, createCampaignUiRouter } from './http/campaigns.routes.js';
+import { createDocsRouter } from './http/docs.routes.js';
 import { createInstanceRouter } from './http/instance.routes.js';
 import { createMediaRouter } from './http/media.routes.js';
 import {
@@ -122,6 +123,7 @@ export function createApp(deps: {
 
   app.use('/media', createMediaRouter(deps.repo));
   app.use('/campaigns', createCampaignUiRouter());
+  app.use(createDocsRouter());
 
   if (env.ENABLE_LAB) {
     app.use(
